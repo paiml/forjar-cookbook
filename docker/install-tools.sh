@@ -17,6 +17,7 @@ set -eu
 prefix="${PREFIX:-/usr/local/bin}"
 
 work="$(mktemp -d)"
+trap 'rm -rf "${work}"' EXIT
 cd "${work}"
 
 # fetch URL FILE SHA256: download, then fail unless FILE has that sha256.
@@ -31,10 +32,6 @@ fetch "https://github.com/BLAKE3-team/BLAKE3/releases/download/${B3SUM_VERSION}/
 tar -xzf forjar.tgz forjar
 install -m 0755 forjar "${prefix}/forjar"
 install -m 0755 b3sum "${prefix}/b3sum"
-
-cd /
-rm -f "${work}/forjar.tgz" "${work}/forjar" "${work}/b3sum"
-rmdir "${work}"
 
 "${prefix}/forjar" --version
 "${prefix}/b3sum" --version
