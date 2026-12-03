@@ -137,3 +137,41 @@ fn workflow_builds_image_before_qualifying() {
         .expect("qualify step");
     assert!(build < qualify, "image must be built before qualifying");
 }
+
+#[test]
+fn dockerfile_pins_in_target_tools() {
+    // Recipes run `forjar` and `b3sum` inside the target (#49). Each must be
+    // pinned by version and sha256 and checked before it is installed.
+    let text = read(&root().join("docker/Dockerfile.test-target"));
+    let lines: Vec<&str> = uncommented(&text).collect();
+    for tool in ["FORJAR", "B3SUM"] {
+        let sha = lines
+            .iter()
+            .find_map(|l| l.strip_prefix(&format!("ARG {tool}_SHA256=")))
+            .expect("sha256 ARG");
+        assert_eq!(sha.len(), 64, "{tool} sha256 length");
+        assert!(
+            sha.bytes().all(|b| b.is_ascii_hexdigit()),
+            "{tool} sha256 hex"
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.starts_with(&format!("ARG {tool}_VERSION="))),
+            "{tool} version ARG"
+        );
+    }
+    let run = lines.join("\n");
+    assert_eq!(
+        run.matches("| sha256sum -c -").count(),
+        2,
+        "both downloads verified"
+    );
+    for bin in ["/usr/local/bin/forjar", "/usr/local/bin/b3sum"] {
+        assert!(run.contains(bin), "installs {bin}");
+    }
+    assert!(
+        run.contains("forjar --version && b3sum --version"),
+        "build smoke-tests both"
+    );
+}
