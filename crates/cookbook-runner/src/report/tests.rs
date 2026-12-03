@@ -193,6 +193,43 @@ fn qualify_report_plan_failure() {
 }
 
 #[test]
+fn qualify_report_shows_failed_apply_output_tail() {
+    let output: String = (1..=30).map(|i| format!("line {i}\n\n")).collect();
+    let result = QualifyResult {
+        validate: ok_outcome(10),
+        plan: Some(ok_outcome(20)),
+        first_apply: Some(RunOutcome {
+            exit_code: 1,
+            output,
+            duration_ms: 30,
+        }),
+        idempotent_apply: None,
+        idempotent: false,
+    };
+    let report = format_qualify_report(Path::new("r.yaml"), &result);
+    assert!(report.contains("    | line 30"));
+    assert!(report.contains("    | line 11"));
+    assert!(!report.contains("    | line 10\n"));
+    assert_eq!(report.matches("    | ").count(), FAILED_OUTPUT_TAIL);
+}
+
+#[test]
+fn qualify_report_omits_output_of_passing_steps() {
+    let mut ok = ok_outcome(10);
+    ok.output = "noise".to_string();
+    let result = QualifyResult {
+        validate: ok,
+        plan: Some(fail_outcome(20)),
+        first_apply: None,
+        idempotent_apply: None,
+        idempotent: false,
+    };
+    let report = format_qualify_report(Path::new("r.yaml"), &result);
+    assert!(!report.contains("noise"));
+    assert!(report.contains("    | error"));
+}
+
+#[test]
 fn qualify_report_idempotency_failure() {
     let result = QualifyResult {
         validate: ok_outcome(10),
