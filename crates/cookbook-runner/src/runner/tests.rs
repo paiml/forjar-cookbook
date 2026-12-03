@@ -142,6 +142,30 @@ fn run_forjar_plan_captures_args() {
 }
 
 #[test]
+#[allow(clippy::expect_used)]
+fn plan_creates_missing_state_dir() {
+    // forjar >= 1.34 refuses plan on a missing --state-dir (#42).
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let dir = tmp.path().join("state");
+    let runner = RecipeRunner::new("/bin/echo");
+    let outcome = runner.plan(Path::new("r.yaml"), &dir);
+    assert_eq!(outcome.exit_code, 0);
+    assert!(dir.is_dir());
+}
+
+#[test]
+#[allow(clippy::expect_used)]
+fn plan_fails_when_state_dir_cannot_be_created() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let file = tmp.path().join("not-a-dir");
+    std::fs::write(&file, "x").expect("write file");
+    let runner = RecipeRunner::new("/bin/echo");
+    let outcome = runner.plan(Path::new("r.yaml"), &file.join("state"));
+    assert_eq!(outcome.exit_code, -1);
+    assert!(outcome.output.contains("cannot create state dir"));
+}
+
+#[test]
 fn run_forjar_apply_captures_args() {
     let runner = RecipeRunner::new("/bin/echo");
     let outcome = runner.apply(Path::new("r.yaml"), Path::new("/tmp/st"));
