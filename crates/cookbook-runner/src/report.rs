@@ -1,6 +1,6 @@
 //! Qualification report formatting and verdict logic.
 
-use crate::QualifyResult;
+use crate::{QualifyResult, RunOutcome};
 use cookbook_qualify::ForjarScore;
 use std::path::Path;
 
@@ -80,24 +80,28 @@ pub fn format_qualify_report(file: &Path, result: &QualifyResult) -> String {
         "  validate: exit={} ({}ms)",
         result.validate.exit_code, result.validate.duration_ms
     ));
+    push_failed_output(&mut lines, &result.validate);
 
     if let Some(ref plan) = result.plan {
         lines.push(format!(
             "  plan:     exit={} ({}ms)",
             plan.exit_code, plan.duration_ms
         ));
+        push_failed_output(&mut lines, plan);
     }
     if let Some(ref apply) = result.first_apply {
         lines.push(format!(
             "  apply:    exit={} ({}ms)",
             apply.exit_code, apply.duration_ms
         ));
+        push_failed_output(&mut lines, apply);
     }
     if let Some(ref idem) = result.idempotent_apply {
         lines.push(format!(
             "  idempotent: exit={} ({}ms) zero_changes={}",
             idem.exit_code, idem.duration_ms, result.idempotent
         ));
+        push_failed_output(&mut lines, idem);
     }
 
     let v = verdict(result);
@@ -177,3 +181,22 @@ pub fn runtime_data_from_qualify(result: &QualifyResult) -> cookbook_qualify::Ru
 
 #[cfg(test)]
 mod tests;
+
+/// Lines of a failed step's output kept in the report.
+pub const FAILED_OUTPUT_TAIL: usize = 20;
+
+/// Append the last [`FAILED_OUTPUT_TAIL`] non-empty output lines of a failed
+/// step, indented, so a runner log says WHY a step failed, not only that it
+/// did (the 2026-10-16 runner run reported 98 apply failures with no cause).
+fn push_failed_output(lines: &mut Vec<String>, outcome: &RunOutcome) {
+    if outcome.exit_code == 0 {
+        return;
+    }
+    let out: Vec<&str> = outcome
+        .output
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .collect();
+    let start = out.len().saturating_sub(FAILED_OUTPUT_TAIL);
+    lines.extend(out[start..].iter().map(|l| format!("    | {l}")));
+}
