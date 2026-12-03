@@ -146,135 +146,178 @@ fn instructions(text: &str) -> Vec<String> {
         if line.starts_with('#') || (cur.is_empty() && line.is_empty()) {
             continue;
         }
-        match line.strip_suffix('\\') {
-            Some(head) => {
-                cur.push_str(head.trim_end());
-                cur.push(' ');
-            }
-            None => {
-                cur.push_str(line);
-                out.push(std::mem::take(&mut cur));
-            }
+        if let Some(head) = line.strip_suffix('\\') {
+            cur.push_str(head.trim_end());
+            cur.push(' ');
+        } else {
+            cur.push_str(line);
+            out.push(std::mem::take(&mut cur));
         }
     }
     out
 }
 
-/// Every `ARG <name>=` value (quotes stripped), in file order.
-fn args<'a>(ins: &'a [String], name: &str) -> Vec<&'a str> {
-    let prefix = format!("ARG {name}=");
-    ins.iter()
-        .filter_map(|l| l.strip_prefix(prefix.as_str()))
-        .map(|v| v.trim().trim_matches('"'))
-        .collect()
-}
+const PINS: [(&str, &str); 2] = [
+    ("FORJAR_VERSION", "FORJAR_SHA256"),
+    ("B3SUM_VERSION", "B3SUM_SHA256"),
+];
 
-/// Whether `cmd` uses `$VAR` or `${VAR}`.
-fn uses(cmd: &str, var: &str) -> bool {
-    cmd.contains(&format!("${{{var}}}")) || cmd.contains(&format!("${var}"))
-}
-
-/// Ordered pin facts for one tool across the `&&`-chained RUN commands.
-fn pin_problems(ins: &[String], tool: &str, bin: &str) -> Vec<String> {
-    let mut bad = Vec::new();
-    let version = args(ins, &format!("{tool}_VERSION"));
-    let sha = args(ins, &format!("{tool}_SHA256"));
-    if version.len() != 1 || !version[0].starts_with(|c: char| c.is_ascii_digit()) {
-        bad.push(format!(
-            "{tool}: want one numeric version ARG, got {version:?}"
-        ));
-    }
-    if sha.len() != 1 || sha[0].len() != 64 || !sha[0].bytes().all(|b| b.is_ascii_hexdigit()) {
-        bad.push(format!("{tool}: want one 64-hex sha256 ARG, got {sha:?}"));
-    }
-    let cmds: Vec<&str> = ins
-        .iter()
-        .filter_map(|l| l.strip_prefix("RUN "))
-        .flat_map(|r| r.split("&&").map(str::trim))
-        .collect();
-    let at = |f: &dyn Fn(&str) -> bool| cmds.iter().position(|c| f(c));
-    let fetch = at(&|c| c.starts_with("curl ") && uses(c, &format!("{tool}_VERSION")));
-    let check = at(&|c| uses(c, &format!("{tool}_SHA256")) && c.contains("| sha256sum "));
-    let install = at(&|c| {
-        c.starts_with("install ")
-            && (c.ends_with(&format!("/usr/local/bin/{bin}"))
-                || (c.ends_with("/usr/local/bin/") && c.contains(bin)))
-    });
-    let smoke = at(&|c| c.starts_with(&format!("{bin} --version")));
-    let order = matches!(
-        (fetch, check, install, smoke),
-        (Some(f), Some(c), Some(i), Some(s)) if f + 1 == c && c < i && i < s
-    );
-    if !order {
-        bad.push(format!(
-            "{tool}: want download, then its sha256 check, install, smoke test \
-             (command indices {fetch:?} {check:?} {install:?} {smoke:?})"
-        ));
-    }
-    if let Some(c) = check.map(|i| cmds[i]) {
-        let strict = (c.ends_with("sha256sum -c -") || c.ends_with("sha256sum --check -"))
-            && !c.contains(';');
-        if !strict {
-            bad.push(format!("{tool}: check can be bypassed: {c:?}"));
+#[test]
+fn dockerfile_runs_the_install_script_with_pins() {
+    let ins = instructions(&read(&root().join("docker/Dockerfile.test-target")));
+    let at = |want: &str| ins.iter().position(|l| l == want);
+    let copy = at("COPY install-tools.sh /tmp/install-tools.sh").expect("COPY of the script");
+    let run = at("RUN sh /tmp/install-tools.sh && rm /tmp/install-tools.sh").expect("RUN of it");
+    let from = at("FROM ubuntu:22.04").expect("FROM");
+    assert!(from < copy && copy < run, "FROM, COPY, RUN out of order");
+    for (version, sha) in PINS {
+        // Exactly one definition each, between FROM and the RUN (in scope),
+        // and no ENV that could shadow it.
+        let defs = |name: &str| -> Vec<(usize, &str)> {
+            ins.iter()
+                .enumerate()
+                .filter(|(_, l)| {
+                    l.starts_with(&format!("ARG {name}"))
+                        || (l.starts_with("ENV ") && l.contains(name))
+                })
+                .map(|(i, l)| (i, l.as_str()))
+                .collect()
+        };
+        for (name, ok) in [
+            (
+                version,
+                &(|v: &str| v.starts_with(|c: char| c.is_ascii_digit())) as &dyn Fn(&str) -> bool,
+            ),
+            (sha, &|v: &str| {
+                v.len() == 64 && v.bytes().all(|b| b.is_ascii_hexdigit())
+            }),
+        ] {
+            let d = defs(name);
+            let prefix = format!("ARG {name}=");
+            let good = matches!(d.as_slice(), [(i, l)] if from < *i && *i < run
+                && l.strip_prefix(prefix.as_str()).is_some_and(ok));
+            assert!(
+                good,
+                "{name}: want one pinned ARG between FROM and RUN, got {d:?}"
+            );
         }
     }
-    bad
 }
 
-fn all_pin_problems(ins: &[String]) -> Vec<String> {
-    [("FORJAR", "forjar"), ("B3SUM", "b3sum")]
+/// Scratch dir for one install-script case, with a fake `curl` on PATH that
+/// serves `assets/<basename of url>`.
+fn scratch(case: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("cookbook-install-{}-{case}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    for sub in ["fakebin", "assets", "prefix", "stage"] {
+        std::fs::create_dir_all(dir.join(sub)).expect("scratch dir");
+    }
+    let curl = "#!/bin/sh\nwhile [ $# -gt 1 ]; do [ \"$1\" = -o ] && out=$2; shift; done\n\
+                cp \"$(dirname \"$0\")/../assets/$(basename \"$1\")\" \"$out\"\n";
+    write_exec(&dir.join("fakebin/curl"), curl);
+    for bin in ["forjar", "b3sum"] {
+        write_exec(
+            &dir.join(format!("stage/{bin}")),
+            &format!("#!/bin/sh\necho {bin} fake\n"),
+        );
+    }
+    std::fs::copy(
+        dir.join("stage/b3sum"),
+        dir.join("assets/b3sum_linux_x64_bin"),
+    )
+    .expect("asset");
+    let tar = Command::new("tar")
+        .args([
+            "-czf",
+            "../assets/forjar-1.0.0-x86_64-unknown-linux-musl.tar.gz",
+            "forjar",
+        ])
+        .current_dir(dir.join("stage"))
+        .status()
+        .expect("tar runs");
+    assert!(tar.success(), "fixture tarball");
+    dir
+}
+
+fn write_exec(path: &Path, body: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::write(path, body).expect("write");
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+}
+
+fn sha256(path: &Path) -> String {
+    let out = Command::new("sha256sum")
+        .arg(path)
+        .output()
+        .expect("sha256sum runs");
+    String::from_utf8_lossy(&out.stdout)
+        .split_whitespace()
+        .next()
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// Run docker/install-tools.sh in `dir` with `env`; (success, installed bins).
+fn install(dir: &Path, env: &[(&str, String)]) -> (bool, Vec<bool>) {
+    let path = format!(
+        "{}:{}",
+        dir.join("fakebin").display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let out = Command::new("sh")
+        .arg(root().join("docker/install-tools.sh"))
+        .env_clear()
+        .env("PATH", path)
+        .env("PREFIX", dir.join("prefix"))
+        .envs(env.iter().map(|(k, v)| (*k, v.as_str())))
+        .output()
+        .expect("sh runs");
+    let have = ["forjar", "b3sum"]
+        .map(|b| dir.join("prefix").join(b).exists())
+        .to_vec();
+    (out.status.success(), have)
+}
+
+#[test]
+fn install_script_refuses_any_unverified_download() {
+    let dir = scratch("verify");
+    let good = [
+        ("FORJAR_VERSION", "1.0.0".to_string()),
+        (
+            "FORJAR_SHA256",
+            sha256(&dir.join("assets/forjar-1.0.0-x86_64-unknown-linux-musl.tar.gz")),
+        ),
+        ("B3SUM_VERSION", "1.0.0".to_string()),
+        (
+            "B3SUM_SHA256",
+            sha256(&dir.join("assets/b3sum_linux_x64_bin")),
+        ),
+    ];
+    let wrong = "0".repeat(64);
+    for (i, case) in ["bad forjar sha", "bad b3sum sha", "missing pin"]
         .iter()
-        .flat_map(|(tool, bin)| pin_problems(ins, tool, bin))
-        .collect()
-}
-
-#[test]
-fn dockerfile_pins_in_target_tools() {
-    // Recipes run `forjar` and `b3sum` inside the target (#49). Each is pinned
-    // to one numeric version and one sha256, and its download is checked
-    // straight away, before it is installed and smoke-tested.
-    let ins = instructions(&read(&root().join("docker/Dockerfile.test-target")));
-    let bad = all_pin_problems(&ins);
-    assert!(bad.is_empty(), "{bad:#?}");
-}
-
-#[test]
-fn pin_check_rejects_weakened_dockerfiles() {
-    let good = read(&root().join("docker/Dockerfile.test-target"));
-    let weakened = [
-        (
-            "sha256sum -c - && \\\n    tar",
-            "sha256sum -c - || true && \\\n    tar",
-        ),
-        (
-            "b3sum\" | sha256sum -c -",
-            "b3sum\" | sha256sum -c --ignore-missing -",
-        ),
-        ("ARG FORJAR_VERSION=1.34.2", "ARG FORJAR_VERSION=latest"),
-        ("RUN set -eu", "ARG B3SUM_SHA256=\nRUN set -eu"),
-        ("&& b3sum --version", "; true"),
-    ];
-    for (from, to) in weakened {
-        assert!(good.contains(from), "fixture anchor {from:?} moved");
-        let ins = instructions(&good.replacen(from, to, 1));
-        let bad = all_pin_problems(&ins);
-        assert!(!bad.is_empty(), "missed: {from:?} -> {to:?}");
+        .enumerate()
+    {
+        let mut env = good.to_vec();
+        match i {
+            0 => env[1].1.clone_from(&wrong),
+            1 => env[3].1.clone_from(&wrong),
+            _ => {
+                env.remove(2);
+            }
+        }
+        let _ = std::fs::remove_dir_all(dir.join("prefix"));
+        std::fs::create_dir_all(dir.join("prefix")).expect("prefix");
+        assert_eq!(
+            install(&dir, &env),
+            (false, vec![false, false]),
+            "{case}: must fail, install nothing"
+        );
     }
-    let valid = [
-        (
-            "sha256sum -c - && \\\n    install",
-            "sha256sum --check - && install",
-        ),
-        ("ARG FORJAR_SHA256=acb", "ARG FORJAR_SHA256=\"acb"),
-        ("98a2c\n", "98a2c\"\n"),
-        ("-o forjar.tgz \"", "-o forjar.tgz \\\n        \""),
-    ];
-    let mut text = good;
-    for (from, to) in valid {
-        assert!(text.contains(from), "fixture anchor {from:?} moved");
-        text = text.replacen(from, to, 1);
-    }
-    let ins = instructions(&text);
-    let bad = all_pin_problems(&ins);
-    assert!(bad.is_empty(), "valid edits rejected: {bad:#?}");
+    assert_eq!(
+        install(&dir, &good),
+        (true, vec![true, true]),
+        "verified pins install both"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }
