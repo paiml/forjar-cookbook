@@ -72,7 +72,15 @@ resources:
     report("validate", &r, &mut failures);
 
     eprintln!("Step 2: Plan");
-    let r = run_forjar(&["plan", "-f", &f]);
+    let state = tmp.join("state");
+    std::fs::create_dir_all(&state).ok();
+    let r = run_forjar(&[
+        "plan",
+        "-f",
+        &f,
+        "--state-dir",
+        &state.display().to_string(),
+    ]);
     report("plan", &r, &mut failures);
 
     eprintln!("Step 3: Lint (validate scripts)");

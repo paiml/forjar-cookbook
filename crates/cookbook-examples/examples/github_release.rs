@@ -73,7 +73,15 @@ fn run_validate(dir: &Path) -> u32 {
 fn run_plan(dir: &Path) -> u32 {
     let config = write_present_config(dir);
     eprintln!("\nStep 2: Plan github_release installation");
-    let r = run_forjar(&["plan", "-f", &config.display().to_string()]);
+    let state = dir.join("state");
+    std::fs::create_dir_all(&state).ok();
+    let r = run_forjar(&[
+        "plan",
+        "-f",
+        &config.display().to_string(),
+        "--state-dir",
+        &state.display().to_string(),
+    ]);
     if r.success {
         eprintln!("  OK: plan generated");
         for line in r.output.lines().take(5) {
