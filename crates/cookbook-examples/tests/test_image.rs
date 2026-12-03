@@ -26,7 +26,10 @@ fn read(p: &Path) -> String {
 /// Lines `make -n <args>` would run, from the repo root.
 fn make_dry_run(args: &[&str]) -> Vec<String> {
     let out = Command::new("make")
-        .arg("-n")
+        .args(["-n", "--no-print-directory"])
+        .env_remove("MAKEFLAGS")
+        .env_remove("MFLAGS")
+        .env_remove("MAKELEVEL")
         .args(args)
         .current_dir(root())
         .output()
@@ -93,9 +96,17 @@ fn make_targets_run_the_image_build() {
     );
 
     let one = make_dry_run(&["qualify-recipe", "RECIPE=01"]);
+    let build = one
+        .iter()
+        .position(|l| l == BUILD)
+        .expect("qualify-recipe builds");
+    let run = one
+        .iter()
+        .position(|l| l.contains("cookbook-runner -- qualify"))
+        .expect("qualify-recipe runs the runner");
     assert!(
-        one.iter().any(|l| l == BUILD),
-        "qualify-recipe builds: {one:?}"
+        build < run,
+        "image must be built before qualifying: {one:?}"
     );
 }
 
