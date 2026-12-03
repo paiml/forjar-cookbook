@@ -87,6 +87,14 @@ impl RecipeRunner {
     /// Run plan on a recipe config.
     #[must_use]
     pub fn plan(&self, config: &Path, state_dir: &Path) -> RunOutcome {
+        // forjar >= 1.34 refuses `plan` when --state-dir does not exist.
+        if let Err(e) = std::fs::create_dir_all(state_dir) {
+            return RunOutcome {
+                exit_code: -1,
+                output: format!("cannot create state dir {}: {e}", state_dir.display()),
+                duration_ms: 0,
+            };
+        }
         self.run_forjar(&[
             "plan",
             "-f",

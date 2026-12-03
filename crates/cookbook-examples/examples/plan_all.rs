@@ -32,11 +32,8 @@ fn main() -> ExitCode {
     let mut failures = 0u32;
 
     for file in &files {
-        // Clean state between recipes
-        let _ = std::fs::remove_dir_all(&state_dir);
-        // forjar >= 1.34 refuses `plan` when --state-dir does not exist.
-        if let Err(e) = std::fs::create_dir_all(&state_dir) {
-            eprintln!("  FAIL: cannot create {}: {e}", state_dir.display());
+        if let Err(e) = reset_state_dir(&state_dir) {
+            eprintln!("  FAIL: {e}");
             failures += 1;
             continue;
         }
@@ -81,4 +78,17 @@ fn main() -> ExitCode {
     } else {
         ExitCode::SUCCESS
     }
+}
+
+/// Empty `dir` between recipes and recreate it: forjar >= 1.34 refuses
+/// `plan` when --state-dir does not exist, and a clean that fails must not
+/// leave stale state behind a passing plan.
+fn reset_state_dir(dir: &std::path::Path) -> Result<(), String> {
+    match std::fs::remove_dir_all(dir) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            return Err(format!("cannot clean {}: {e}", dir.display()));
+        }
+        _ => {}
+    }
+    std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))
 }
