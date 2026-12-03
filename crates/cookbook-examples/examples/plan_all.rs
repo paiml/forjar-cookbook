@@ -34,6 +34,12 @@ fn main() -> ExitCode {
     for file in &files {
         // Clean state between recipes
         let _ = std::fs::remove_dir_all(&state_dir);
+        // forjar >= 1.34 refuses `plan` when --state-dir does not exist.
+        if let Err(e) = std::fs::create_dir_all(&state_dir) {
+            eprintln!("  FAIL: cannot create {}: {e}", state_dir.display());
+            failures += 1;
+            continue;
+        }
 
         let result = Command::new("forjar")
             .args([
