@@ -138,50 +138,143 @@ fn workflow_builds_image_before_qualifying() {
     assert!(build < qualify, "image must be built before qualifying");
 }
 
-/// Value of `ARG <name>=<value>` among uncommented Dockerfile lines.
-fn arg<'a>(lines: &[&'a str], name: &str) -> Option<&'a str> {
+/// Dockerfile instructions with `\`-continuations joined, comments dropped.
+fn instructions(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    for line in text.lines().map(str::trim) {
+        if line.starts_with('#') || (cur.is_empty() && line.is_empty()) {
+            continue;
+        }
+        match line.strip_suffix('\\') {
+            Some(head) => {
+                cur.push_str(head.trim_end());
+                cur.push(' ');
+            }
+            None => {
+                cur.push_str(line);
+                out.push(std::mem::take(&mut cur));
+            }
+        }
+    }
+    out
+}
+
+/// Every `ARG <name>=` value (quotes stripped), in file order.
+fn args<'a>(ins: &'a [String], name: &str) -> Vec<&'a str> {
     let prefix = format!("ARG {name}=");
-    lines.iter().find_map(|l| l.strip_prefix(prefix.as_str()))
+    ins.iter()
+        .filter_map(|l| l.strip_prefix(prefix.as_str()))
+        .map(|v| v.trim().trim_matches('"'))
+        .collect()
+}
+
+/// Whether `cmd` uses `$VAR` or `${VAR}`.
+fn uses(cmd: &str, var: &str) -> bool {
+    cmd.contains(&format!("${{{var}}}")) || cmd.contains(&format!("${var}"))
+}
+
+/// Ordered pin facts for one tool across the `&&`-chained RUN commands.
+fn pin_problems(ins: &[String], tool: &str, bin: &str) -> Vec<String> {
+    let mut bad = Vec::new();
+    let version = args(ins, &format!("{tool}_VERSION"));
+    let sha = args(ins, &format!("{tool}_SHA256"));
+    if version.len() != 1 || !version[0].starts_with(|c: char| c.is_ascii_digit()) {
+        bad.push(format!(
+            "{tool}: want one numeric version ARG, got {version:?}"
+        ));
+    }
+    if sha.len() != 1 || sha[0].len() != 64 || !sha[0].bytes().all(|b| b.is_ascii_hexdigit()) {
+        bad.push(format!("{tool}: want one 64-hex sha256 ARG, got {sha:?}"));
+    }
+    let cmds: Vec<&str> = ins
+        .iter()
+        .filter_map(|l| l.strip_prefix("RUN "))
+        .flat_map(|r| r.split("&&").map(str::trim))
+        .collect();
+    let at = |f: &dyn Fn(&str) -> bool| cmds.iter().position(|c| f(c));
+    let fetch = at(&|c| c.starts_with("curl ") && uses(c, &format!("{tool}_VERSION")));
+    let check = at(&|c| uses(c, &format!("{tool}_SHA256")) && c.contains("| sha256sum "));
+    let install = at(&|c| {
+        c.starts_with("install ")
+            && (c.ends_with(&format!("/usr/local/bin/{bin}"))
+                || (c.ends_with("/usr/local/bin/") && c.contains(bin)))
+    });
+    let smoke = at(&|c| c.starts_with(&format!("{bin} --version")));
+    let order = matches!(
+        (fetch, check, install, smoke),
+        (Some(f), Some(c), Some(i), Some(s)) if f + 1 == c && c < i && i < s
+    );
+    if !order {
+        bad.push(format!(
+            "{tool}: want download, then its sha256 check, install, smoke test \
+             (command indices {fetch:?} {check:?} {install:?} {smoke:?})"
+        ));
+    }
+    if let Some(c) = check.map(|i| cmds[i]) {
+        let strict = (c.ends_with("sha256sum -c -") || c.ends_with("sha256sum --check -"))
+            && !c.contains(';');
+        if !strict {
+            bad.push(format!("{tool}: check can be bypassed: {c:?}"));
+        }
+    }
+    bad
+}
+
+fn all_pin_problems(ins: &[String]) -> Vec<String> {
+    [("FORJAR", "forjar"), ("B3SUM", "b3sum")]
+        .iter()
+        .flat_map(|(tool, bin)| pin_problems(ins, tool, bin))
+        .collect()
 }
 
 #[test]
 fn dockerfile_pins_in_target_tools() {
-    // Recipes run `forjar` and `b3sum` inside the target (#49). Each must be
-    // pinned by version and sha256, downloaded by that version, and checked
-    // against that sha256 BEFORE it is installed.
-    let text = read(&root().join("docker/Dockerfile.test-target"));
-    let lines: Vec<&str> = uncommented(&text).collect();
-    for (tool, bin) in [("FORJAR", "forjar"), ("B3SUM", "b3sum")] {
-        let version = arg(&lines, &format!("{tool}_VERSION")).expect("version ARG");
-        assert!(!version.trim().is_empty(), "{tool} version is empty");
-        let sha = arg(&lines, &format!("{tool}_SHA256")).expect("sha256 ARG");
-        assert_eq!(sha.len(), 64, "{tool} sha256 length");
-        assert!(
-            sha.bytes().all(|b| b.is_ascii_hexdigit()),
-            "{tool} sha256 hex"
-        );
+    // Recipes run `forjar` and `b3sum` inside the target (#49). Each is pinned
+    // to one numeric version and one sha256, and its download is checked
+    // straight away, before it is installed and smoke-tested.
+    let ins = instructions(&read(&root().join("docker/Dockerfile.test-target")));
+    let bad = all_pin_problems(&ins);
+    assert!(bad.is_empty(), "{bad:#?}");
+}
 
-        let at = |needle: &dyn Fn(&str) -> bool, what: &str| {
-            lines
-                .iter()
-                .position(|l| needle(l))
-                .unwrap_or_else(|| panic!("{tool}: no line {what}"))
-        };
-        let fetch = at(
-            &|l| l.contains("curl ") && l.contains(&format!("${{{tool}_VERSION}}")),
-            "downloads by version",
-        );
-        let check = at(
-            &|l| l.contains(&format!("${{{tool}_SHA256}}")) && l.contains("sha256sum -c"),
-            "checks the sha256",
-        );
-        let install = at(
-            &|l| l.contains("install ") && l.contains(&format!("/usr/local/bin/{bin}")),
-            "installs the binary",
-        );
-        assert!(
-            fetch < check && check < install,
-            "{tool}: fetch, check, install out of order"
-        );
+#[test]
+fn pin_check_rejects_weakened_dockerfiles() {
+    let good = read(&root().join("docker/Dockerfile.test-target"));
+    let weakened = [
+        (
+            "sha256sum -c - && \\\n    tar",
+            "sha256sum -c - || true && \\\n    tar",
+        ),
+        (
+            "b3sum\" | sha256sum -c -",
+            "b3sum\" | sha256sum -c --ignore-missing -",
+        ),
+        ("ARG FORJAR_VERSION=1.34.2", "ARG FORJAR_VERSION=latest"),
+        ("RUN set -eu", "ARG B3SUM_SHA256=\nRUN set -eu"),
+        ("&& b3sum --version", "; true"),
+    ];
+    for (from, to) in weakened {
+        assert!(good.contains(from), "fixture anchor {from:?} moved");
+        let ins = instructions(&good.replacen(from, to, 1));
+        let bad = all_pin_problems(&ins);
+        assert!(!bad.is_empty(), "missed: {from:?} -> {to:?}");
     }
+    let valid = [
+        (
+            "sha256sum -c - && \\\n    install",
+            "sha256sum --check - && install",
+        ),
+        ("ARG FORJAR_SHA256=acb", "ARG FORJAR_SHA256=\"acb"),
+        ("98a2c\n", "98a2c\"\n"),
+        ("-o forjar.tgz \"", "-o forjar.tgz \\\n        \""),
+    ];
+    let mut text = good;
+    for (from, to) in valid {
+        assert!(text.contains(from), "fixture anchor {from:?} moved");
+        text = text.replacen(from, to, 1);
+    }
+    let ins = instructions(&text);
+    let bad = all_pin_problems(&ins);
+    assert!(bad.is_empty(), "valid edits rejected: {bad:#?}");
 }
