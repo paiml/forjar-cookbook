@@ -7,7 +7,7 @@
 
 .PHONY: all build test lint fmt fmt-check check coverage coverage-check \
         validate-recipes examples docs-check update-qualifications \
-        qualify-recipe qualify-all score score-recipe book bashrs-lint \
+        qualify-recipe qualify-all test-image score score-recipe book bashrs-lint \
         clean release help
 
 # Default target
@@ -70,7 +70,7 @@ update-qualifications:
 	cargo run --bin cookbook-readme-sync --quiet
 
 # Qualify a single recipe (usage: make qualify-recipe RECIPE=01)
-qualify-recipe:
+qualify-recipe: test-image
 	@test -n "$(RECIPE)" || (echo "Usage: make qualify-recipe RECIPE=01"; exit 1)
 	cargo run --bin cookbook-runner -- qualify -f recipes/$(RECIPE)*.yaml
 
@@ -85,8 +85,12 @@ score-recipe:
 	-cargo run --bin cookbook-runner -- score -f recipes/$(RECIPE)*.yaml
 
 # Qualify all recipes on the runner
-qualify-all:
+qualify-all: test-image
 	@./scripts/qualify-all.sh
+
+# Build the image container-transport recipes run in (image: forjar-test-target)
+test-image:
+	docker build -q -t forjar-test-target -f docker/Dockerfile.test-target docker
 
 # Build mdBook
 book:
