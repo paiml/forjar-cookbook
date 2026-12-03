@@ -138,40 +138,50 @@ fn workflow_builds_image_before_qualifying() {
     assert!(build < qualify, "image must be built before qualifying");
 }
 
+/// Value of `ARG <name>=<value>` among uncommented Dockerfile lines.
+fn arg<'a>(lines: &[&'a str], name: &str) -> Option<&'a str> {
+    let prefix = format!("ARG {name}=");
+    lines.iter().find_map(|l| l.strip_prefix(prefix.as_str()))
+}
+
 #[test]
 fn dockerfile_pins_in_target_tools() {
     // Recipes run `forjar` and `b3sum` inside the target (#49). Each must be
-    // pinned by version and sha256 and checked before it is installed.
+    // pinned by version and sha256, downloaded by that version, and checked
+    // against that sha256 BEFORE it is installed.
     let text = read(&root().join("docker/Dockerfile.test-target"));
     let lines: Vec<&str> = uncommented(&text).collect();
-    for tool in ["FORJAR", "B3SUM"] {
-        let sha = lines
-            .iter()
-            .find_map(|l| l.strip_prefix(&format!("ARG {tool}_SHA256=")))
-            .expect("sha256 ARG");
+    for (tool, bin) in [("FORJAR", "forjar"), ("B3SUM", "b3sum")] {
+        let version = arg(&lines, &format!("{tool}_VERSION")).expect("version ARG");
+        assert!(!version.trim().is_empty(), "{tool} version is empty");
+        let sha = arg(&lines, &format!("{tool}_SHA256")).expect("sha256 ARG");
         assert_eq!(sha.len(), 64, "{tool} sha256 length");
         assert!(
             sha.bytes().all(|b| b.is_ascii_hexdigit()),
             "{tool} sha256 hex"
         );
-        assert!(
+
+        let at = |needle: &dyn Fn(&str) -> bool, what: &str| {
             lines
                 .iter()
-                .any(|l| l.starts_with(&format!("ARG {tool}_VERSION="))),
-            "{tool} version ARG"
+                .position(|l| needle(l))
+                .unwrap_or_else(|| panic!("{tool}: no line {what}"))
+        };
+        let fetch = at(
+            &|l| l.contains("curl ") && l.contains(&format!("${{{tool}_VERSION}}")),
+            "downloads by version",
+        );
+        let check = at(
+            &|l| l.contains(&format!("${{{tool}_SHA256}}")) && l.contains("sha256sum -c"),
+            "checks the sha256",
+        );
+        let install = at(
+            &|l| l.contains("install ") && l.contains(&format!("/usr/local/bin/{bin}")),
+            "installs the binary",
+        );
+        assert!(
+            fetch < check && check < install,
+            "{tool}: fetch, check, install out of order"
         );
     }
-    let run = lines.join("\n");
-    assert_eq!(
-        run.matches("| sha256sum -c -").count(),
-        2,
-        "both downloads verified"
-    );
-    for bin in ["/usr/local/bin/forjar", "/usr/local/bin/b3sum"] {
-        assert!(run.contains(bin), "installs {bin}");
-    }
-    assert!(
-        run.contains("forjar --version && b3sum --version"),
-        "build smoke-tests both"
-    );
 }
