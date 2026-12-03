@@ -64,13 +64,13 @@ make update-qualifications
 ## Qualification Dashboard
 
 <!-- QUALIFICATION_TABLE_START -->
-**Qualification Summary** (updated: 2026-12-03 06:35 UTC)
+**Qualification Summary** (updated: 2026-12-03 06:57 UTC)
 
 | Status | Count |
 |--------|-------|
 | Qualified | 57 |
 | Blocked   | 5 |
-| Pending   | 11 |
+| Pending   | 36 |
 
 **Grade Distribution**
 
@@ -80,7 +80,7 @@ make update-qualifications
 | B | 55 |
 | C | 17 |
 | D | 1 |
-| F | 0 |
+| F | 25 |
 
 | # | Recipe | Category | Status | Grade | Tier | Idempotent | Time (1st) | Time (2nd) | Score | Blocker |
 |---|--------|----------|--------|-------|------|------------|------------|------------|-------|---------|
@@ -146,6 +146,31 @@ make update-qualifications
 | 60 | stack-sovereign-ai | composability | ![qualified](https://img.shields.io/badge/QUALIFIED-brightgreen) | ![B](https://img.shields.io/badge/B-blue) | 3 | Strong | 1.8s | 22ms | 88 | — |
 | 61 | stack-fleet-baseline | composability | ![qualified](https://img.shields.io/badge/QUALIFIED-brightgreen) | ![B](https://img.shields.io/badge/B-blue) | 2+3 | Strong | 1.2s | 42ms | 88 | — |
 | 62 | stack-cross-distro | composability | ![qualified](https://img.shields.io/badge/QUALIFIED-brightgreen) | ![B](https://img.shields.io/badge/B-blue) | 2+3 | Strong | 1.3s | 22ms | 88 | — |
+| 63 | store-version-pinned | store | ![pending](https://img.shields.io/badge/PENDING-lightgray) | — | 1+2 | Strong | — | — | — | — |
+| 64 | store-cargo-sandbox | store | ![pending](https://img.shields.io/badge/PENDING-lightgray) | — | 1+2 | Strong | — | — | — | — |
+| 65 | store-ssh-cache | store | ![pending](https://img.shields.io/badge/PENDING-lightgray) | — | 1+2 | Strong | — | — | — | — |
+| 66 | store-repro-ci-gate | store | ![pending](https://img.shields.io/badge/PENDING-lightgray) | — | 1+2 | Strong | — | — | — | — |
+| 67 | store-profile-rollback | store | ![pending](https://img.shields.io/badge/PENDING-lightgray) | — | 1+2 | Strong | — | — | — | — |
+| 68 | mount-nfs | platform | ![pending](https://img.shields.io/badge/PENDING-lightgray) | — | 1+2 | Strong | — | — | — | — |
+| 69 | pepita-sandbox | platform | ![pending](https://img.shields.io/badge/PENDING-lightgray) | — | 1+2 | Strong | — | — | — | — |
+| 70 | model-download | platform | ![pending](https://img.shields.io/badge/PENDING-lightgray) | — | 1+2 | Strong | — | — | — | — |
+| 71 | task-pipeline | platform | ![pending](https://img.shields.io/badge/PENDING-lightgray) | — | 1+2+3 | Strong | — | — | — | — |
+| 72 | recipe-composition | platform | ![pending](https://img.shields.io/badge/PENDING-lightgray) | — | 1+2 | Strong | — | — | — | — |
+| 73 | pforge-mcp-server | platform | ![pending](https://img.shields.io/badge/PENDING-lightgray) | — | 1+2 | Strong | — | — | — | — |
+| 74 | agent-deployment | platform | ![pending](https://img.shields.io/badge/PENDING-lightgray) | — | 1+2 | Strong | — | — | — | — |
+| 75 | complexity-gate | platform | ![pending](https://img.shields.io/badge/PENDING-lightgray) | — | 1+2 | Strong | — | — | — | — |
+| 76 | impact-gate | platform | ![pending](https://img.shields.io/badge/PENDING-lightgray) | — | 1+2 | Strong | — | — | — | — |
+| 77 | drift-prediction-alert | platform | ![pending](https://img.shields.io/badge/PENDING-lightgray) | — | 1+2 | Strong | — | — | — | — |
+| 78 | jetson-base | platform | ![pending](https://img.shields.io/badge/PENDING-lightgray) | — | 1+3 | Strong | — | — | — | — |
+| 79 | provenance-attestation | platform | ![pending](https://img.shields.io/badge/PENDING-lightgray) | — | 1+2 | Strong | — | — | — | — |
+| 80 | fault-injection-gate | platform | ![pending](https://img.shields.io/badge/PENDING-lightgray) | — | 1+2 | Strong | — | — | — | — |
+| 81 | security-hardening | platform | ![pending](https://img.shields.io/badge/PENDING-lightgray) | — | 1+2 | Strong | — | — | — | — |
+| 82 | mlops-pipeline | platform | ![pending](https://img.shields.io/badge/PENDING-lightgray) | — | 1+2 | Strong | — | — | — | — |
+| 83 | config-merge-extract | platform | ![pending](https://img.shields.io/badge/PENDING-lightgray) | — | 1+2 | Strong | — | — | — | — |
+| 84 | saga-multi-stack | platform | ![pending](https://img.shields.io/badge/PENDING-lightgray) | — | 1+2 | Strong | — | — | — | — |
+| 85 | brownfield-import | platform | ![pending](https://img.shields.io/badge/PENDING-lightgray) | — | 1+2 | Strong | — | — | — | — |
+| 86 | generation-lifecycle | platform | ![pending](https://img.shields.io/badge/PENDING-lightgray) | — | 1+2 | Strong | — | — | — | — |
+| 87 | sqlite-query-engine | platform | ![pending](https://img.shields.io/badge/PENDING-lightgray) | — | 1+2 | Strong | — | — | — | — |
 | 88 | wireguard-vpn | infra | ![pending](https://img.shields.io/badge/PENDING-lightgray) | ![B](https://img.shields.io/badge/B-blue) | 2+3 | Strong | — | — | 41 | — |
 | 89 | postgresql-replication | infra | ![pending](https://img.shields.io/badge/PENDING-lightgray) | ![C](https://img.shields.io/badge/C-yellow) | 2+3 | Strong | — | — | 41 | — |
 | 90 | haproxy-ha | infra | ![pending](https://img.shields.io/badge/PENDING-lightgray) | ![C](https://img.shields.io/badge/C-yellow) | 2+3 | Strong | — | — | 41 | — |
