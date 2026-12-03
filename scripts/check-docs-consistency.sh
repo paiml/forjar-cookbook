@@ -40,4 +40,19 @@ if ! grep -q "Qualification Summary" "$README"; then
 fi
 echo "  README: summary present"
 
+# 4. Every recipes/NN-*.yaml has a CSV row (rows 63-87 were missing until #41)
+MISSING=""
+for f in "$ROOT_DIR"/recipes/[0-9][0-9]-*.yaml; do
+    b="$(basename "$f" .yaml)"
+    n="$((10#${b%%-*}))"
+    if ! cut -d, -f1 "$CSV" | grep -qx "$n"; then
+        MISSING="$MISSING $b"
+    fi
+done
+if [ -n "$MISSING" ]; then
+    echo "FAIL: recipes with no row in recipes.csv:$MISSING"
+    exit 1
+fi
+echo "  CSV: every recipe file has a row"
+
 echo "PASS: documentation consistency checks passed"
