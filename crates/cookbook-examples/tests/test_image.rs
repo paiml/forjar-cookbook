@@ -137,3 +137,247 @@ fn workflow_builds_image_before_qualifying() {
         .expect("qualify step");
     assert!(build < qualify, "image must be built before qualifying");
 }
+
+/// Dockerfile instructions with `\`-continuations joined, comments dropped.
+fn instructions(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    for line in text.lines().map(str::trim) {
+        if line.starts_with('#') || (cur.is_empty() && line.is_empty()) {
+            continue;
+        }
+        if let Some(head) = line.strip_suffix('\\') {
+            cur.push_str(head.trim_end());
+            cur.push(' ');
+        } else {
+            cur.push_str(line);
+            out.push(std::mem::take(&mut cur));
+        }
+    }
+    out
+}
+
+const PINS: [(&str, &str); 2] = [
+    ("FORJAR_VERSION", "FORJAR_SHA256"),
+    ("B3SUM_VERSION", "B3SUM_SHA256"),
+];
+
+#[test]
+fn dockerfile_runs_the_install_script_with_pins() {
+    let ins = instructions(&read(&root().join("docker/Dockerfile.test-target")));
+    let at = |want: &str| ins.iter().position(|l| l == want);
+    let copy = at("COPY install-tools.sh /tmp/install-tools.sh").expect("COPY of the script");
+    let run = at("RUN sh /tmp/install-tools.sh && rm /tmp/install-tools.sh").expect("RUN of it");
+    let from = at("FROM ubuntu:22.04").expect("FROM");
+    assert!(
+        from < copy && copy + 1 == run,
+        "want FROM, then COPY directly followed by RUN"
+    );
+    for (version, sha) in PINS {
+        // Exactly one definition each, between FROM and the RUN (in scope),
+        // and no ENV that could shadow it.
+        let defs = |name: &str| -> Vec<(usize, &str)> {
+            ins.iter()
+                .enumerate()
+                .filter(|(_, l)| {
+                    l.starts_with(&format!("ARG {name}"))
+                        || (l.starts_with("ENV ") && l.contains(name))
+                })
+                .map(|(i, l)| (i, l.as_str()))
+                .collect()
+        };
+        for (name, ok) in [
+            (
+                version,
+                &(|v: &str| v.starts_with(|c: char| c.is_ascii_digit())) as &dyn Fn(&str) -> bool,
+            ),
+            (sha, &|v: &str| {
+                v.len() == 64 && v.bytes().all(|b| b.is_ascii_hexdigit())
+            }),
+        ] {
+            let d = defs(name);
+            let prefix = format!("ARG {name}=");
+            let good = matches!(d.as_slice(), [(i, l)] if from < *i && *i < run
+                && l.strip_prefix(prefix.as_str()).is_some_and(ok));
+            assert!(
+                good,
+                "{name}: want one pinned ARG between FROM and RUN, got {d:?}"
+            );
+        }
+    }
+}
+
+/// Scratch dir for one install-script case. A fake `curl` on PATH appends
+/// its arguments to `curl.log` and serves `assets/<basename of the URL>`;
+/// the fake binaries print `<bin> <version>`.
+fn scratch(case: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("cookbook-install-{}-{case}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    for sub in ["fakebin", "assets", "prefix", "stage", "tmp"] {
+        std::fs::create_dir_all(dir.join(sub)).expect("scratch dir");
+    }
+    let curl = "#!/bin/sh\nd=$(dirname \"$0\")/..\necho \"$*\" >> \"$d/curl.log\"\nout=; url=\n\
+                while [ $# -gt 0 ]; do case $1 in -o) out=$2; shift ;; http*) url=$1 ;; esac; shift; done\n\
+                cp \"$d/assets/${url##*/}\" \"$out\"\n";
+    write_exec(&dir.join("fakebin/curl"), curl);
+    for bin in ["forjar", "b3sum"] {
+        write_exec(
+            &dir.join(format!("stage/{bin}")),
+            &format!("#!/bin/sh\necho {bin} 1.0.0\n"),
+        );
+    }
+    std::fs::copy(
+        dir.join("stage/b3sum"),
+        dir.join("assets/b3sum_linux_x64_bin"),
+    )
+    .expect("asset");
+    let tar = Command::new("tar")
+        .args([
+            "-czf",
+            "../assets/forjar-1.0.0-x86_64-unknown-linux-musl.tar.gz",
+            "forjar",
+        ])
+        .current_dir(dir.join("stage"))
+        .status()
+        .expect("tar runs");
+    assert!(tar.success(), "fixture tarball");
+    dir
+}
+
+fn write_exec(path: &Path, body: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::write(path, body).expect("write");
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+}
+
+fn sha256(path: &Path) -> String {
+    let out = Command::new("sha256sum")
+        .arg(path)
+        .output()
+        .expect("sha256sum runs");
+    String::from_utf8_lossy(&out.stdout)
+        .split_whitespace()
+        .next()
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// What one run of docker/install-tools.sh did.
+#[derive(Debug, PartialEq, Eq)]
+struct Run {
+    ok: bool,
+    /// Installed binaries that are executable and report the pinned version.
+    working: Vec<String>,
+    /// Every file left in the prefix.
+    files: usize,
+    /// Every curl invocation, one line of arguments each.
+    fetches: Vec<String>,
+    /// Lines of the script's stdout (the smoke tests).
+    stdout: Vec<String>,
+}
+
+fn install(dir: &Path, env: &[(&str, String)]) -> Run {
+    let prefix = dir.join("prefix");
+    let _ = std::fs::remove_dir_all(&prefix);
+    let _ = std::fs::remove_file(dir.join("curl.log"));
+    std::fs::create_dir_all(&prefix).expect("prefix");
+    let path = format!(
+        "{}:{}",
+        dir.join("fakebin").display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let out = Command::new("sh")
+        .arg(root().join("docker/install-tools.sh"))
+        .env_clear()
+        .env("PATH", path)
+        .env("TMPDIR", dir.join("tmp"))
+        .env("PREFIX", &prefix)
+        .envs(env.iter().map(|(k, v)| (*k, v.as_str())))
+        .output()
+        .expect("sh runs");
+    let working = ["forjar", "b3sum"]
+        .iter()
+        .filter(|b| {
+            Command::new(prefix.join(b))
+                .arg("--version")
+                .output()
+                .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).trim() == format!("{b} 1.0.0"))
+        })
+        .map(ToString::to_string)
+        .collect();
+    let lines = |s: &[u8]| {
+        String::from_utf8_lossy(s)
+            .lines()
+            .map(String::from)
+            .collect::<Vec<_>>()
+    };
+    Run {
+        ok: out.status.success(),
+        working,
+        files: std::fs::read_dir(&prefix).map_or(0, Iterator::count),
+        fetches: std::fs::read(dir.join("curl.log"))
+            .map(|b| lines(&b))
+            .unwrap_or_default(),
+        stdout: lines(&out.stdout),
+    }
+}
+
+#[test]
+fn install_script_refuses_any_unverified_download() {
+    // Guards against ACCIDENTAL weakening of the install step (a dropped or
+    // softened check, a floating pin, an extra fetch); review guards intent.
+    let dir = scratch("verify");
+    let good = [
+        ("FORJAR_VERSION", "1.0.0".to_string()),
+        (
+            "FORJAR_SHA256",
+            sha256(&dir.join("assets/forjar-1.0.0-x86_64-unknown-linux-musl.tar.gz")),
+        ),
+        ("B3SUM_VERSION", "1.0.0".to_string()),
+        (
+            "B3SUM_SHA256",
+            sha256(&dir.join("assets/b3sum_linux_x64_bin")),
+        ),
+    ];
+    let ok = install(&dir, &good);
+    assert_eq!(
+        ok,
+        Run {
+            ok: true,
+            working: vec!["forjar".into(), "b3sum".into()],
+            files: 2,
+            fetches: vec![
+                "-fsSL -o forjar.tgz https://github.com/paiml/forjar/releases/download/v1.0.0/forjar-1.0.0-x86_64-unknown-linux-musl.tar.gz".into(),
+                "-fsSL -o b3sum https://github.com/BLAKE3-team/BLAKE3/releases/download/1.0.0/b3sum_linux_x64_bin".into(),
+            ],
+            stdout: vec!["forjar.tgz: OK".into(), "b3sum: OK".into(), "forjar 1.0.0".into(), "b3sum 1.0.0".into()],
+        },
+        "verified pins: exactly the two pinned https fetches, both installed and smoke-tested"
+    );
+    let wrong = "0".repeat(64);
+    for i in 0..good.len() {
+        for (how, value) in [
+            ("wrong", Some(&wrong)),
+            ("empty", Some(&String::new())),
+            ("unset", None),
+        ] {
+            if how == "wrong" && i % 2 == 0 {
+                continue; // a wrong version is a missing asset; covered by the fetch list
+            }
+            let mut env = good.to_vec();
+            match value {
+                Some(v) => env[i].1.clone_from(v),
+                None => {
+                    env.remove(i);
+                }
+            }
+            let run = install(&dir, &env);
+            assert!(
+                !run.ok && run.files == 0,
+                "{} {how}: must fail and install nothing: {run:?}",
+                good[i].0
+            );
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
