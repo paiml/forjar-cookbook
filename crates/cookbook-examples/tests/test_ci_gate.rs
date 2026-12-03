@@ -2,6 +2,8 @@
 //! run the real script against the real `ci.yml` and against small fixtures,
 //! and pin the exact messages the Python step it replaced printed (#32).
 
+#![allow(clippy::expect_used)]
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -101,6 +103,20 @@ fn passes_only_when_every_job_succeeded() {
             "FAIL: 2 of 6 CI job(s) did not succeed: docs, test"
         );
     }
+
+    // A JSON null result (or no result key at all) is not "success" either.
+    let nulls = needs(&all("success"))
+        .replace(
+            "\"check\":{\"result\":\"success\"}",
+            "\"check\":{\"result\":null}",
+        )
+        .replace("\"score\":{\"result\":\"success\"}", "\"score\":{}");
+    let (ok, _, err) = gate(&nulls, None);
+    assert!(!ok, "null and missing results must fail the gate");
+    assert_eq!(
+        err.trim(),
+        "FAIL: 2 of 6 CI job(s) did not succeed: check, score"
+    );
 }
 
 #[test]
