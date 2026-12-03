@@ -194,7 +194,11 @@ fn qualify_report_plan_failure() {
 
 #[test]
 fn qualify_report_shows_failed_apply_output_tail() {
-    let output: String = (1..=30).map(|i| format!("line {i}\n\n")).collect();
+    let output = (1..=30).fold(String::new(), |mut s, i| {
+        use std::fmt::Write;
+        let _ = write!(s, "line {i}\n\n");
+        s
+    });
     let result = QualifyResult {
         validate: ok_outcome(10),
         plan: Some(ok_outcome(20)),
