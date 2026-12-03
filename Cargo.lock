@@ -337,6 +337,7 @@ version = "0.1.0"
 dependencies = [
  "cookbook-qualify",
  "cookbook-runner",
+ "serde_yaml_ng",
 ]
 
 [[package]]

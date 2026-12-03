@@ -6,7 +6,7 @@ on:
         description: 'Recipe number (or "all")'
         default: 'all'
   push:
-    paths: ['recipes/**', 'configs/**']
+    paths: ['recipes/**', 'configs/**', 'docker/**']
 
 jobs:
   qualify:
@@ -75,7 +75,7 @@ jobs:
           #     make qualify-recipe RECIPE=
           #
           # which prints `Usage: make qualify-recipe RECIPE=01` and exits 1. This
-          # workflow ALSO triggers on `push: paths: ['recipes/**', 'configs/**']`,
+          # workflow ALSO triggers on `push: paths: ['recipes/**', 'configs/**', 'docker/**']`,
           # so every push that touches a recipe has been running a job that
           # cannot succeed. It went unnoticed because nothing had edited a recipe
           # in a while; the first commit here that did is what surfaced it.

@@ -4,7 +4,7 @@
 # Test target container for forjar container transport integration tests.
 # Provides a minimal Ubuntu environment with bash, coreutils, and sudo.
 #
-# Build: docker build -t forjar-test-target -f tests/Dockerfile.test-target .
+# Upstream build line (forjar repo layout): docker build -t forjar-test-target -f tests/Dockerfile.test-target .
 # Usage: Used automatically by container-test integration tests.
 
 FROM ubuntu:22.04

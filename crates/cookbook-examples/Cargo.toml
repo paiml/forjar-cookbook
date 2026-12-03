@@ -13,6 +13,7 @@ cookbook-qualify.workspace = true
 cookbook-runner.workspace = true
 
 [dev-dependencies]
+serde_yaml_ng.workspace = true
 
 [lints]
 workspace = true
