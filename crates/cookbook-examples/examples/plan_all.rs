@@ -33,7 +33,7 @@ fn main() -> ExitCode {
 
     for file in &files {
         if let Err(e) = reset_state_dir(&state_dir) {
-            eprintln!("  FAIL: {e}");
+            eprintln!("  FAIL: {} — {e}", file.display());
             failures += 1;
             continue;
         }

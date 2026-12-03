@@ -142,26 +142,27 @@ fn run_forjar_plan_captures_args() {
 }
 
 #[test]
+#[allow(clippy::expect_used)]
 fn plan_creates_missing_state_dir() {
     // forjar >= 1.34 refuses plan on a missing --state-dir (#42).
-    let dir = std::env::temp_dir().join(format!("cookbook-plan-mk-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let dir = tmp.path().join("state");
     let runner = RecipeRunner::new("/bin/echo");
     let outcome = runner.plan(Path::new("r.yaml"), &dir);
     assert_eq!(outcome.exit_code, 0);
     assert!(dir.is_dir());
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
+#[allow(clippy::expect_used)]
 fn plan_fails_when_state_dir_cannot_be_created() {
-    let file = std::env::temp_dir().join(format!("cookbook-plan-file-{}", std::process::id()));
-    std::fs::write(&file, "x").unwrap();
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let file = tmp.path().join("not-a-dir");
+    std::fs::write(&file, "x").expect("write file");
     let runner = RecipeRunner::new("/bin/echo");
     let outcome = runner.plan(Path::new("r.yaml"), &file.join("state"));
     assert_eq!(outcome.exit_code, -1);
     assert!(outcome.output.contains("cannot create state dir"));
-    let _ = std::fs::remove_file(&file);
 }
 
 #[test]
