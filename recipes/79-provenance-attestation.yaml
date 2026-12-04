@@ -116,4 +116,5 @@ resources:
     type: task
     machine: target
     command: "forjar privilege-analysis -f {{params.config_path}} --json"
+    completion_check: "forjar privilege-analysis -f {{params.config_path}} --json"
     depends_on: [sample-config]

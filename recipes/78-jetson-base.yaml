@@ -70,6 +70,7 @@ resources:
     task_mode: batch
     machine: jetson
     command: "apt-get autoremove -y && apt-get clean"
+    completion_check: "test -z \"$(apt-get -s autoremove | grep '^Remv' || true)\""
     depends_on: [purge-bloat]
     tags: [jetson, cleanup]
     resource_group: cleanup
@@ -133,6 +134,7 @@ resources:
     task_mode: batch
     machine: jetson
     command: "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y"
+    completion_check: "test -x \"$HOME/.cargo/bin/rustup\""
     depends_on: [build-deps]
     tags: [jetson, rust]
     resource_group: toolchain
@@ -204,6 +206,7 @@ resources:
     task_mode: batch
     machine: jetson
     command: "nvcc --version && nvidia-smi || jetson_clocks --show"
+    completion_check: "nvcc --version && nvidia-smi || jetson_clocks --show"
     depends_on: [build-deps]
     tags: [jetson, validation]
     resource_group: validation

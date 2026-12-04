@@ -94,6 +94,7 @@ resources:
     type: task
     machine: target
     command: "forjar import-brownfield -m localhost -o {{params.state_dir}}/brownfield.yaml --json"
+    completion_check: "test -s {{params.state_dir}}/brownfield.yaml"
     depends_on: [sample-config, state-dir]
 
   # Service catalog — what's available
@@ -101,6 +102,7 @@ resources:
     type: task
     machine: target
     command: "forjar catalog-list --json"
+    completion_check: "forjar catalog-list --json"
     depends_on: [state-dir]
 
   # Agent registry — registered forjar agents
@@ -108,6 +110,7 @@ resources:
     type: task
     machine: target
     command: "forjar agent-registry --json"
+    completion_check: "forjar agent-registry --json"
     depends_on: [state-dir]
 
   # Signing key — forjar lock-sign refuses a missing or empty key file.
@@ -126,6 +129,7 @@ resources:
     type: task
     machine: target
     command: "forjar lock-sign --state-dir {{params.state_dir}} --key file:{{params.signing_key}} --json"
+    completion_check: "forjar lock-verify-sig --state-dir {{params.state_dir}} --key file:{{params.signing_key}}"
     depends_on: [sample-config, state-dir, signing-key]
 
   # State reconstruction — rebuild state from event log
@@ -133,4 +137,5 @@ resources:
     type: task
     machine: target
     command: "forjar state-reconstruct -m target --at 2099-01-01T00:00:00Z --state-dir {{params.state_dir}} --json"
+    completion_check: "forjar state-reconstruct -m target --at 2099-01-01T00:00:00Z --state-dir {{params.state_dir}} --json"
     depends_on: [state-dir]

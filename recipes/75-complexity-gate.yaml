@@ -68,4 +68,5 @@ resources:
     type: task
     machine: target
     command: "forjar impact -f {{params.config_path}} -r pkg --json"
+    completion_check: "forjar impact -f {{params.config_path}} -r pkg --json"
     depends_on: [sample-config]

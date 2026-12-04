@@ -372,3 +372,78 @@ fn every_recipe_key_file_is_written_upstream() -> Result<(), String> {
         .then_some(())
         .ok_or_else(|| format!("key files no upstream resource writes:\n{}", bad.join("\n")))
 }
+
+/// Tasks that declare no evidence of having run: no `completion_check`, no
+/// `output_artifacts`, not a `task_mode: service`. forjar verifies every apply
+/// against the host and reports such a task `task=pending` (check exit 1), so
+/// the recipe fails Qualify with "NOT CONVERGED" even though the command exited
+/// 0 (paiml/forjar `src/resources/task/check.rs`, "Absence of evidence is not
+/// convergence"). `phony: true` is not counted: the pinned forjar 1.34.2 does
+/// not honour it, and from 1.34.3 a plain apply skips a phony task entirely,
+/// so Qualify would pass without running it.
+fn tasks_without_evidence(doc: &Value) -> Vec<String> {
+    let Some(res) = doc.get("resources").and_then(Value::as_mapping) else {
+        return Vec::new();
+    };
+    let has = |r: &Value, k: &str| match r.get(k) {
+        Some(Value::String(s)) => !s.trim().is_empty(),
+        Some(Value::Sequence(v)) => !v.is_empty(),
+        _ => false,
+    };
+    res.iter()
+        .filter(|(_, r)| r.get("type").and_then(Value::as_str) == Some("task"))
+        .filter(|(_, r)| {
+            !has(r, "completion_check")
+                && !has(r, "output_artifacts")
+                && r.get("task_mode").and_then(Value::as_str) != Some("service")
+        })
+        .filter_map(|(k, _)| k.as_str().map(str::to_string))
+        .collect()
+}
+
+#[test]
+fn task_evidence_check_flags_only_evidence_free_tasks() -> Result<(), String> {
+    let doc: Value = serde_yaml_ng::from_str(
+        "resources:\n  a:\n    type: task\n    command: x\n    completion_check: x\n  \
+         b:\n    type: task\n    command: x\n    output_artifacts: [/o]\n  \
+         c:\n    type: task\n    command: x\n    task_mode: service\n  \
+         d:\n    type: task\n    command: x\n  \
+         e:\n    type: task\n    command: x\n    completion_check: ' '\n    output_artifacts: []\n  \
+         f:\n    type: task\n    command: x\n    phony: true\n  \
+         g:\n    type: file\n    path: /g\n",
+    )
+    .map_err(|e| e.to_string())?;
+    let got = tasks_without_evidence(&doc);
+    (got == ["d", "e", "f"])
+        .then_some(())
+        .ok_or_else(|| format!("got {got:?}"))
+}
+
+#[test]
+fn every_recipe_task_declares_evidence() -> Result<(), String> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../recipes");
+    let mut bad = Vec::new();
+    for e in fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))? {
+        let p = e.map_err(|e| e.to_string())?.path();
+        if p.extension().and_then(|x| x.to_str()) != Some("yaml") {
+            continue;
+        }
+        let text = fs::read_to_string(&p).map_err(|e| e.to_string())?;
+        let doc: Value =
+            serde_yaml_ng::from_str(&text).map_err(|e| format!("{}: {e}", p.display()))?;
+        let file = p.file_name().unwrap_or_default().to_string_lossy();
+        bad.extend(
+            tasks_without_evidence(&doc)
+                .into_iter()
+                .map(|t| format!("{file}: {t}")),
+        );
+    }
+    bad.sort();
+    bad.is_empty().then_some(()).ok_or_else(|| {
+        format!(
+            "{} task(s) declare no completion_check or output_artifacts:\n{}",
+            bad.len(),
+            bad.join("\n")
+        )
+    })
+}

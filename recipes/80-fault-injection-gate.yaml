@@ -86,6 +86,7 @@ resources:
     type: task
     machine: target
     command: "forjar fault-inject -f {{params.config_path}} --json"
+    completion_check: "forjar fault-inject -f {{params.config_path}} --json"
     depends_on: [sample-config]
 
   # Also run invariant monitors
@@ -93,6 +94,7 @@ resources:
     type: task
     machine: target
     command: "forjar invariants -f {{params.config_path}} --json"
+    completion_check: "forjar invariants -f {{params.config_path}} --json"
     depends_on: [sample-config]
 
   # Cost estimation — verify deployment budget

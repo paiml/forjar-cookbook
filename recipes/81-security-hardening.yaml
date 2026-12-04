@@ -102,6 +102,7 @@ resources:
     type: task
     machine: target
     command: "forjar security-scan -f {{params.config_path}} --json"
+    completion_check: "forjar security-scan -f {{params.config_path}} --json"
     depends_on: [sample-config]
 
   # Privilege analysis — least-privilege report
@@ -109,6 +110,7 @@ resources:
     type: task
     machine: target
     command: "forjar privilege-analysis -f {{params.config_path}} --json"
+    completion_check: "forjar privilege-analysis -f {{params.config_path}} --json"
     depends_on: [sample-config]
 
   # Generate SBOM (Software Bill of Materials)
@@ -116,6 +118,7 @@ resources:
     type: task
     machine: target
     command: "forjar sbom -f {{params.config_path}} --state-dir {{params.state_dir}} --json"
+    completion_check: "forjar sbom -f {{params.config_path}} --state-dir {{params.state_dir}} --json"
     depends_on: [sample-config, state-dir]
 
   # Generate CBOM (Cryptographic Bill of Materials)
@@ -123,6 +126,7 @@ resources:
     type: task
     machine: target
     command: "forjar cbom -f {{params.config_path}} --json"
+    completion_check: "forjar cbom -f {{params.config_path}} --json"
     depends_on: [sample-config]
 
   # Verify no critical security findings

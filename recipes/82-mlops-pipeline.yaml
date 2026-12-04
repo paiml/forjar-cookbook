@@ -107,6 +107,7 @@ resources:
     type: task
     machine: target
     command: "forjar model-card -f {{params.config_path}} --json"
+    completion_check: "forjar model-card -f {{params.config_path}} --json"
     depends_on: [sample-config]
 
   # Data freshness monitoring
@@ -114,6 +115,7 @@ resources:
     type: task
     machine: target
     command: "forjar data-freshness -f {{params.config_path}} --state-dir {{params.state_dir}} --json"
+    completion_check: "forjar data-freshness -f {{params.config_path}} --state-dir {{params.state_dir}} --json"
     depends_on: [sample-config, state-dir]
 
   # Data validation checks
@@ -121,6 +123,7 @@ resources:
     type: task
     machine: target
     command: "forjar data-validate -f {{params.config_path}} --json"
+    completion_check: "forjar data-validate -f {{params.config_path}} --json"
     depends_on: [sample-config]
 
   # Checkpoint management
@@ -128,6 +131,7 @@ resources:
     type: task
     machine: target
     command: "forjar checkpoint -f {{params.config_path}} --json"
+    completion_check: "forjar checkpoint -f {{params.config_path}} --json"
     depends_on: [sample-config, state-dir, checkpoint-dir]
 
   # Dataset lineage tracking
@@ -135,6 +139,7 @@ resources:
     type: task
     machine: target
     command: "forjar dataset-lineage -f {{params.config_path}} --json"
+    completion_check: "forjar dataset-lineage -f {{params.config_path}} --json"
     depends_on: [sample-config, state-dir]
 
   # Reproducibility proof
@@ -142,6 +147,7 @@ resources:
     type: task
     machine: target
     command: "forjar repro-proof -f {{params.config_path}} --state-dir {{params.state_dir}} --json"
+    completion_check: "forjar repro-proof -f {{params.config_path}} --state-dir {{params.state_dir}} --json"
     depends_on: [sample-config, state-dir]
 
   # Data sovereignty compliance
@@ -149,4 +155,5 @@ resources:
     type: task
     machine: target
     command: "forjar sovereignty -f {{params.config_path}} --json"
+    completion_check: "forjar sovereignty -f {{params.config_path}} --json"
     depends_on: [sample-config]

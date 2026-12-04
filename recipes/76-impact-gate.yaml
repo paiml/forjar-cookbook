@@ -76,4 +76,5 @@ resources:
     type: task
     machine: target
     command: "forjar impact -f {{params.config_path}} -r web-conf --json"
+    completion_check: "forjar impact -f {{params.config_path}} -r web-conf --json"
     depends_on: [multi-config]
