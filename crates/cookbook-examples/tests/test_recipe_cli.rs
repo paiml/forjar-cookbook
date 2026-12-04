@@ -346,7 +346,7 @@ fn key_file_check_needs_a_writer_upstream() -> Result<(), String> {
     let got = unwritten_key_files(&doc);
     (got == ["b: /k"])
         .then_some(())
-        .ok_or(format!("got {got:?}"))
+        .ok_or_else(|| format!("got {got:?}"))
 }
 
 #[test]
@@ -368,8 +368,7 @@ fn every_recipe_key_file_is_written_upstream() -> Result<(), String> {
                 .map(|b| format!("{file}: {b}")),
         );
     }
-    bad.is_empty().then_some(()).ok_or(format!(
-        "key files no upstream resource writes:\n{}",
-        bad.join("\n")
-    ))
+    bad.is_empty()
+        .then_some(())
+        .ok_or_else(|| format!("key files no upstream resource writes:\n{}", bad.join("\n")))
 }
