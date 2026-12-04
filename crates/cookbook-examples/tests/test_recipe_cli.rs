@@ -142,13 +142,27 @@ fn wrapper_len(words: &[&str]) -> usize {
     let mut i = 0;
     while let Some(w) = words.get(i) {
         i += match *w {
-            "timeout" => 2,
+            "timeout" => 1 + timeout_args_len(&words[i + 1..]),
             w if WRAPPERS.contains(&w) => 1,
             w if w.contains('=') && !w.contains("$(") && !w.starts_with('-') => 1,
             _ => return i,
         };
     }
     i
+}
+
+/// Words `timeout` takes before its command: options (`-s KILL`, `-k 5`,
+/// `--preserve-status`, `--signal=TERM`) and then the duration.
+fn timeout_args_len(words: &[&str]) -> usize {
+    let mut i = 0;
+    while let Some(w) = words.get(i).filter(|w| w.starts_with('-')) {
+        i += if ["-s", "-k", "--signal", "--kill-after"].contains(w) {
+            2
+        } else {
+            1
+        };
+    }
+    i + 1
 }
 
 /// Words up to a redirection, a backtick or a closing `)` (kept, unwrapped).
@@ -197,7 +211,7 @@ fn forjar_calls(doc: &Value) -> Vec<(String, Vec<String>)> {
 #[test]
 fn forjar_call_extraction_sees_chains_and_wrappers() -> Result<(), String> {
     let doc: Value = serde_yaml_ng::from_str(
-        "params:\n  d: /r\nresources:\n  a:\n    type: task\n    command: |\n      forjar recipe sign -f {{params.d}}/x 2>/dev/null || \\\n        b3sum x > y\n      echo forjar done && forjar digest --verify x\n      V=$(forjar lock bogus -f x)\n      timeout 5 forjar drift -f x\n      if forjar validate -f x; then echo ok; fi\n  b:\n    type: file\n    command: \"forjar nope\"\n",
+        "params:\n  d: /r\nresources:\n  a:\n    type: task\n    command: |\n      forjar recipe sign -f {{params.d}}/x 2>/dev/null || \\\n        b3sum x > y\n      echo forjar done && forjar digest --verify x\n      V=$(forjar lock bogus -f x)\n      timeout 5 forjar drift -f x\n      timeout -s KILL -k 2 5 forjar plan -f x\n      if forjar validate -f x; then echo ok; fi\n  b:\n    type: file\n    command: \"forjar nope\"\n",
     )
     .map_err(|e| e.to_string())?;
     let got = forjar_calls(&doc);
@@ -206,6 +220,7 @@ fn forjar_call_extraction_sees_chains_and_wrappers() -> Result<(), String> {
         vec!["digest", "--verify", "x"],
         vec!["lock", "bogus", "-f", "x"],
         vec!["drift", "-f", "x"],
+        vec!["plan", "-f", "x"],
         vec!["validate", "-f", "x"],
     ]
     .into_iter()

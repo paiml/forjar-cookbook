@@ -4,12 +4,12 @@
 # Budget: first_apply < 20s, idempotent < 2s
 #
 # Recipe signing and registry workflow. Supply-chain assurance: sign recipes
-# with blake3, verify signatures, publish to registry, search catalog.
+# with a blake3 digest, verify it, stage in the registry dir, list the catalog.
 # Refs: FJ-2200, FJ-2201
 
 version: '1.0'
 name: recipe-signing
-description: "Recipe signing and registry — sign, verify, publish, search workflow"
+description: "Recipe signing and registry — digest, verify, stage, search workflow"
 
 includes:
   - includes/policy-defaults.yaml
@@ -125,17 +125,17 @@ resources:
     tags: [signing, verify]
     resource_group: signing-ops
 
-  registry-publish:
+  registry-stage:
     type: task
     machine: registry-host
     command: |
       test -f {{params.registry_dir}}/recipes/web-server.digest.json && \
         cp {{params.registry_dir}}/recipes/web-server.digest.json {{params.registry_dir}}/signatures/web-server.sig && \
-        echo "PUBLISHED {{params.recipe_version}}" > {{params.registry_dir}}/publish.status
-    completion_check: "test -f {{params.registry_dir}}/publish.status"
+        echo "STAGED {{params.recipe_version}} (forjar has no registry publish)" > {{params.registry_dir}}/staged.status
+    completion_check: "test -f {{params.registry_dir}}/staged.status"
     output_artifacts: ["{{params.registry_dir}}/signatures/web-server.sig"]
     depends_on: [verify-signature]
-    tags: [registry, publish]
+    tags: [registry, stage]
     resource_group: registry-ops
 
   registry-search:
@@ -146,7 +146,7 @@ resources:
         ls -1 {{params.registry_dir}}/recipes/*.yaml && \
         echo "SEARCH_OK" > {{params.registry_dir}}/search.status
     completion_check: "test -f {{params.registry_dir}}/search.status"
-    depends_on: [registry-publish]
+    depends_on: [registry-stage]
     tags: [registry, search]
     resource_group: registry-ops
 
@@ -160,7 +160,7 @@ policy:
   pre_apply: "echo 'Recipe signing and registry workflow starting'"
   post_apply: "echo 'Recipe signing and registry workflow complete'"
   notify:
-    on_success: "echo 'All recipes signed, verified, and published'"
+    on_success: "echo 'All recipes digested, verified, and staged'"
     on_failure: "echo 'Recipe signing workflow failed — check signatures'"
     on_drift: "echo 'Registry content drift detected'"
 
