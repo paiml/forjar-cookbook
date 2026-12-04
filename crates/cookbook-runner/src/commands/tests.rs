@@ -265,3 +265,49 @@ fn run_qualify_with_fail_forjar() {
     let result = run_qualify(fail_forjar(), &yaml_path, &state_dir);
     assert!(result.is_err());
 }
+
+/// Fake forjar: validate and plan pass, the first apply reports a change,
+/// and the re-apply (marker file present) reports zero changes.
+const FAKE_FORJAR: &str = r#"#!/bin/sh
+case "$1" in
+  validate) echo "validate: ok" ;;
+  plan) echo "plan: 1 to add" ;;
+  apply)
+    marker="$(dirname "$0")/applied"
+    if [ -e "$marker" ]; then
+      echo "apply: 0 changed"
+    else
+      touch "$marker"
+      echo "apply: 1 changed"
+    fi
+    ;;
+  *) echo "unknown subcommand: $1" >&2; exit 2 ;;
+esac
+"#;
+
+/// Write [`FAKE_FORJAR`] into `dir` as an executable and return its path.
+fn write_fake_forjar(dir: &Path) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let bin = dir.join("forjar");
+    std::fs::write(&bin, FAKE_FORJAR).expect("write fake forjar");
+    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755))
+        .expect("chmod fake forjar");
+    bin
+}
+
+#[test]
+fn run_qualify_all_steps_pass() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let yaml_path = dir.path().join("recipe.yaml");
+    std::fs::write(&yaml_path, sample_yaml()).expect("write");
+    let state_dir = dir.path().join("state");
+    let forjar = write_fake_forjar(dir.path());
+
+    let report = run_qualify(&forjar.display().to_string(), &yaml_path, &state_dir)
+        .expect("every qualify step passes, so run_qualify must return Ok");
+    assert!(report.contains("QUALIFIED:"), "report: {report}");
+    assert!(
+        report.contains("  score:"),
+        "score section missing from report: {report}"
+    );
+}
