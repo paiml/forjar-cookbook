@@ -76,7 +76,7 @@ resources:
     provider: apt
     packages:
       - nginx
-    version: "1.24.0-2ubuntu7.3"
+    version: "1.18.0-6ubuntu14.24"
     store: true
     depends_on: [profiles-dir]
     tags: [store, package, gen1]
@@ -95,7 +95,7 @@ resources:
       current_generation: 1
       packages:
         - name: nginx
-          version: "1.24.0-2ubuntu7.3"
+          version: "1.18.0-6ubuntu14.24"
       rollback:
         enabled: true
         keep_generations: {{params.gc_keep_generations}}
