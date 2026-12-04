@@ -157,9 +157,10 @@ fn instructions(text: &str) -> Vec<String> {
     out
 }
 
-const PINS: [(&str, &str); 2] = [
+const PINS: [(&str, &str); 3] = [
     ("FORJAR_VERSION", "FORJAR_SHA256"),
     ("B3SUM_VERSION", "B3SUM_SHA256"),
+    ("APR_VERSION", "APR_SHA256"),
 ];
 
 #[test]
@@ -220,7 +221,7 @@ fn scratch(case: &str) -> PathBuf {
                 while [ $# -gt 0 ]; do case $1 in -o) out=$2; shift ;; http*) url=$1 ;; esac; shift; done\n\
                 cp \"$d/assets/${url##*/}\" \"$out\"\n";
     write_exec(&dir.join("fakebin/curl"), curl);
-    for bin in ["forjar", "b3sum"] {
+    for bin in ["forjar", "b3sum", "apr"] {
         write_exec(
             &dir.join(format!("stage/{bin}")),
             &format!("#!/bin/sh\necho {bin} 1.0.0\n"),
@@ -241,6 +242,20 @@ fn scratch(case: &str) -> PathBuf {
         .status()
         .expect("tar runs");
     assert!(tar.success(), "fixture tarball");
+    // The apr release tarball holds `apr-v<V>-<target>/apr`.
+    let apr_dir = dir.join("stage/apr-v1.0.0-x86_64-unknown-linux-gnu-cpu");
+    std::fs::create_dir_all(&apr_dir).expect("apr stage");
+    std::fs::copy(dir.join("stage/apr"), apr_dir.join("apr")).expect("apr stage bin");
+    let tar = Command::new("tar")
+        .args([
+            "-czf",
+            "../assets/apr-v1.0.0-x86_64-unknown-linux-gnu-cpu.tar.gz",
+            "apr-v1.0.0-x86_64-unknown-linux-gnu-cpu",
+        ])
+        .current_dir(dir.join("stage"))
+        .status()
+        .expect("tar runs");
+    assert!(tar.success(), "apr fixture tarball");
     dir
 }
 
@@ -318,7 +333,7 @@ fn install(dir: &Path, env: &[(&str, String)]) -> Run {
         .envs(env.iter().map(|(k, v)| (*k, v.as_str())))
         .output()
         .expect("sh runs");
-    let working = ["forjar", "b3sum"]
+    let working = ["forjar", "b3sum", "apr"]
         .iter()
         .filter(|b| {
             Command::new(prefix.join(b))
@@ -361,21 +376,34 @@ fn install_script_refuses_any_unverified_download() {
             "B3SUM_SHA256",
             sha256(&dir.join("assets/b3sum_linux_x64_bin")),
         ),
+        ("APR_VERSION", "1.0.0".to_string()),
+        (
+            "APR_SHA256",
+            sha256(&dir.join("assets/apr-v1.0.0-x86_64-unknown-linux-gnu-cpu.tar.gz")),
+        ),
     ];
     let ok = install(&dir, &good);
     assert_eq!(
         ok,
         Run {
             ok: true,
-            working: vec!["forjar".into(), "b3sum".into()],
-            files: 2,
+            working: vec!["forjar".into(), "b3sum".into(), "apr".into()],
+            files: 3,
             fetches: vec![
                 "-fsSL --retry 5 --retry-connrefused -o forjar.tgz https://github.com/paiml/forjar/releases/download/v1.0.0/forjar-1.0.0-x86_64-unknown-linux-musl.tar.gz".into(),
                 "-fsSL --retry 5 --retry-connrefused -o b3sum https://github.com/BLAKE3-team/BLAKE3/releases/download/1.0.0/b3sum_linux_x64_bin".into(),
+                "-fsSL --retry 5 --retry-connrefused -o apr.tgz https://github.com/paiml/aprender/releases/download/v1.0.0/apr-v1.0.0-x86_64-unknown-linux-gnu-cpu.tar.gz".into(),
             ],
-            stdout: vec!["forjar.tgz: OK".into(), "b3sum: OK".into(), "forjar 1.0.0".into(), "b3sum 1.0.0".into()],
+            stdout: vec![
+                "forjar.tgz: OK".into(),
+                "b3sum: OK".into(),
+                "apr.tgz: OK".into(),
+                "forjar 1.0.0".into(),
+                "b3sum 1.0.0".into(),
+                "apr 1.0.0".into(),
+            ],
         },
-        "verified pins: exactly the two pinned https fetches, both installed and smoke-tested"
+        "verified pins: exactly the three pinned https fetches, all installed and smoke-tested"
     );
     let wrong = "0".repeat(64);
     for i in 0..good.len() {
