@@ -114,7 +114,7 @@ resources:
     type: task
     machine: target
     command: "forjar data-freshness -f {{params.config_path}} --state-dir {{params.state_dir}} --json"
-    depends_on: [state-dir]
+    depends_on: [sample-config, state-dir]
 
   # Data validation checks
   data-validate:
@@ -128,14 +128,14 @@ resources:
     type: task
     machine: target
     command: "forjar checkpoint -f {{params.config_path}} --json"
-    depends_on: [state-dir, checkpoint-dir]
+    depends_on: [sample-config, state-dir, checkpoint-dir]
 
   # Dataset lineage tracking
   dataset-lineage:
     type: task
     machine: target
     command: "forjar dataset-lineage -f {{params.config_path}} --json"
-    depends_on: [state-dir]
+    depends_on: [sample-config, state-dir]
 
   # Reproducibility proof
   repro-proof:

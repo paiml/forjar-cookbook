@@ -115,7 +115,7 @@ resources:
     type: task
     machine: target
     command: "forjar lock-sign --state-dir {{params.state_dir}} --key file:{{params.signing_key}} --json"
-    depends_on: [sample-config]
+    depends_on: [sample-config, state-dir]
 
   # State reconstruction — rebuild state from event log
   reconstruct:
