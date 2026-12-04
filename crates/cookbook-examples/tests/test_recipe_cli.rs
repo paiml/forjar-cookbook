@@ -447,3 +447,129 @@ fn every_recipe_task_declares_evidence() -> Result<(), String> {
         )
     })
 }
+
+/// The `forjar config-merge A B` calls a recipe makes without
+/// `--allow-collisions`, each with the recipe's own `content` for A and B (the
+/// file resources whose `path` is A and B). forjar refuses a merge whose
+/// inputs define the same machine or resource, so a recipe that merges such
+/// files fails at apply (recipe 83, Qualify at 77dfa3b).
+/// The positional input paths of a `config-merge` argv (after the
+/// subcommand), skipping flags and the value of `-o`/`--output`.
+fn merge_input_paths(args: &[String]) -> Vec<&String> {
+    let mut skip = false;
+    args.iter()
+        .filter(|a| {
+            let after_output = std::mem::replace(&mut skip, *a == "-o" || *a == "--output");
+            !after_output && !a.starts_with('-')
+        })
+        .collect()
+}
+
+fn config_merges(doc: &Value) -> Vec<(String, Vec<(String, String)>)> {
+    let params = doc.get("params").cloned().unwrap_or(Value::Null);
+    let Some(res) = doc.get("resources").and_then(Value::as_mapping) else {
+        return Vec::new();
+    };
+    let content_at = |path: &str| {
+        res.values().find_map(|r| {
+            let p = substitute(r.get("path")?.as_str()?, &params);
+            (p == path).then(|| r.get("content")?.as_str().map(str::to_string))?
+        })
+    };
+    forjar_calls(doc)
+        .into_iter()
+        .filter(|(_, argv)| {
+            argv.first().map(String::as_str) == Some("config-merge")
+                && !argv.iter().any(|a| a == "--allow-collisions")
+        })
+        .map(|(name, argv)| {
+            let inputs = merge_input_paths(&argv[1..])
+                .into_iter()
+                .filter_map(|a| content_at(a).map(|c| (a.clone(), c)))
+                .collect();
+            (name, inputs)
+        })
+        .collect()
+}
+
+#[test]
+fn config_merge_extraction_pairs_inputs_with_content() -> Result<(), String> {
+    let doc: Value = serde_yaml_ng::from_str(
+        "params:\n  a: /a.yaml\nresources:\n  fa:\n    type: file\n    path: '{{params.a}}'\n    content: A\n  \
+         fb:\n    type: file\n    path: /b.yaml\n    content: B\n  \
+         m:\n    type: task\n    command: forjar config-merge {{params.a}} /b.yaml -o /out.yaml\n  \
+         n:\n    type: task\n    command: forjar config-merge /a.yaml /b.yaml --allow-collisions\n",
+    )
+    .map_err(|e| e.to_string())?;
+    let got = config_merges(&doc);
+    let want = vec![(
+        "m".to_string(),
+        vec![
+            ("/a.yaml".to_string(), "A".to_string()),
+            ("/b.yaml".to_string(), "B".to_string()),
+        ],
+    )];
+    (got == want)
+        .then_some(())
+        .ok_or_else(|| format!("got {got:?}"))
+}
+
+/// Run `forjar config-merge` on `inputs` (written under `case`): the error
+/// text if forjar refuses the merge, `None` if it merges.
+fn merge_refusal(case: &Path, inputs: &[(String, String)]) -> Result<Option<String>, String> {
+    fs::create_dir_all(case).map_err(|e| e.to_string())?;
+    let mut args = vec!["config-merge".to_string()];
+    for (i, (_, content)) in inputs.iter().enumerate() {
+        let f = case.join(format!("in{i}.yaml"));
+        fs::write(&f, content).map_err(|e| e.to_string())?;
+        args.push(f.to_string_lossy().into_owned());
+    }
+    args.extend([
+        "-o".into(),
+        case.join("out.yaml").to_string_lossy().into_owned(),
+    ]);
+    let out = Command::new("forjar")
+        .args(&args)
+        .output()
+        .map_err(|e| format!("forjar not runnable (CI installs it): {e}"))?;
+    Ok((!out.status.success()).then(|| String::from_utf8_lossy(&out.stderr).trim().to_string()))
+}
+
+#[test]
+#[ignore = "needs the forjar binary: run by the validate-recipes CI job"]
+fn every_recipe_config_merge_inputs_merge() -> Result<(), String> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../recipes");
+    let tmp = std::env::temp_dir().join(format!("cookbook-config-merge-{}", std::process::id()));
+    let mut bad = Vec::new();
+    let mut checked = 0;
+    for e in fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))? {
+        let p = e.map_err(|e| e.to_string())?.path();
+        if p.extension().and_then(|x| x.to_str()) != Some("yaml") {
+            continue;
+        }
+        let text = fs::read_to_string(&p).map_err(|e| e.to_string())?;
+        let doc: Value =
+            serde_yaml_ng::from_str(&text).map_err(|e| format!("{}: {e}", p.display()))?;
+        let file = p.file_name().unwrap_or_default().to_string_lossy();
+        for (name, inputs) in config_merges(&doc) {
+            if inputs.len() < 2 {
+                continue;
+            }
+            checked += 1;
+            let case = tmp.join(format!("{file}-{name}"));
+            if let Some(err) = merge_refusal(&case, &inputs)? {
+                bad.push(format!("{file}: {name}: {err}"));
+            }
+        }
+    }
+    let _ = fs::remove_dir_all(&tmp);
+    if checked == 0 {
+        return Err("no config-merge call found (recipe 83 has one)".into());
+    }
+    bad.is_empty().then_some(()).ok_or_else(|| {
+        format!(
+            "config-merge inputs that forjar refuses:\n{}",
+            bad.join("\n")
+        )
+    })
+}
