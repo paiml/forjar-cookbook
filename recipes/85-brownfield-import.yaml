@@ -110,12 +110,23 @@ resources:
     command: "forjar agent-registry --json"
     depends_on: [state-dir]
 
+  # Signing key — forjar lock-sign refuses a missing or empty key file.
+  # Generated on the target (never in the recipe), mode 0600, kept once made.
+  signing-key:
+    type: task
+    machine: target
+    command: |
+      install -d -m 0700 "$(dirname {{params.signing_key}})" && \
+        (umask 077; head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > {{params.signing_key}})
+    completion_check: "test -s {{params.signing_key}}"
+    output_artifacts: ["{{params.signing_key}}"]
+
   # Recipe signing — establish trust chain
   sign-config:
     type: task
     machine: target
     command: "forjar lock-sign --state-dir {{params.state_dir}} --key file:{{params.signing_key}} --json"
-    depends_on: [sample-config, state-dir]
+    depends_on: [sample-config, state-dir, signing-key]
 
   # State reconstruction — rebuild state from event log
   reconstruct:
