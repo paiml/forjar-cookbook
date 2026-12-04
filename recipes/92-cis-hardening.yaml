@@ -40,7 +40,6 @@ resources:
     machine: target
     provider: apt
     packages: [auditd, audispd-plugins]
-    version: "latest"
     tags: [cis, audit]
     resource_group: audit
 

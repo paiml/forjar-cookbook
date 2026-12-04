@@ -67,7 +67,6 @@ resources:
       - build-essential
       - pkg-config
       - libssl-dev
-    version: "latest"
     depends_on: [store-dir]
     tags: [build, deps]
     resource_group: build

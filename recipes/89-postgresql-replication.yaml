@@ -55,7 +55,6 @@ resources:
     machine: primary
     provider: apt
     packages: [postgresql]
-    version: "latest"
     tags: [database, replication]
     resource_group: postgresql
 
@@ -64,7 +63,6 @@ resources:
     machine: replica
     provider: apt
     packages: [postgresql]
-    version: "latest"
     tags: [database, replication]
     resource_group: postgresql
 
