@@ -174,6 +174,8 @@ fn run_forjar_apply_captures_args() {
     assert_eq!(outcome.exit_code, 0);
     assert!(outcome.output.contains("apply"));
     assert!(outcome.output.contains("--yes"));
+    // -v makes forjar print each failed resource's JIDOKA reason and output.
+    assert!(outcome.output.split_whitespace().any(|w| w == "-v"));
 }
 
 #[test]

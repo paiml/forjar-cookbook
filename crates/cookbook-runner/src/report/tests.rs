@@ -375,3 +375,32 @@ fn score_report_shows_penalties() {
     assert!(report.contains("penalties: 1"));
     assert!(report.contains("-5 SAF: file without explicit mode"));
 }
+
+#[test]
+fn qualify_report_keeps_jidoka_reasons_above_the_tail() {
+    let mut output = String::from(
+        "JIDOKA: m/a failed — dependents will be skipped: exit code 3\n  ! check exit 1\nuntitled\n",
+    );
+    for i in 1..=30 {
+        use std::fmt::Write;
+        let _ = writeln!(output, "line {i}");
+    }
+    let result = QualifyResult {
+        validate: ok_outcome(10),
+        plan: Some(ok_outcome(20)),
+        first_apply: Some(RunOutcome {
+            exit_code: 1,
+            output,
+            duration_ms: 30,
+        }),
+        idempotent_apply: None,
+        idempotent: false,
+    };
+    let report = format_qualify_report(Path::new("r.yaml"), &result);
+    assert!(report.contains("    | JIDOKA: m/a failed — dependents will be skipped: exit code 3"));
+    assert!(report.contains("    |   ! check exit 1"));
+    assert!(!report.contains("    | untitled"));
+    assert!(report.contains("    | line 30"));
+    assert!(report.contains("    | line 11"));
+    assert!(!report.contains("    | line 10\n"));
+}
