@@ -21,7 +21,8 @@ params:
   tiny_model_url: "https://huggingface.co/karpathy/tinyllamas/resolve/main/stories15M.pt"
   tiny_model_checksum: ""
   local_model_src: /opt/models/pretrained/custom-v1.bin
-  hf_repo_id: "TheBloke/TinyLlama-1.1B-GGUF"
+  # One named file: a bare org/repo makes `apr pull` pick a large quant.
+  hf_model: "hf://ggml-org/models-moved/tinyllamas/stories260K.gguf"
   retired_model: /opt/models/deprecated-v0.bin
 
 machines:
@@ -90,9 +91,9 @@ resources:
   tinyllama-hf:
     type: model
     machine: ml-host
-    name: tinyllama-gguf
-    path: "{{params.model_dir}}/tinyllama-1.1b.gguf"
-    source: "{{params.hf_repo_id}}"
+    name: stories260k-gguf
+    path: "{{params.model_dir}}/stories260K.gguf"
+    source: "{{params.hf_model}}"
     cache_dir: "{{params.cache_dir}}"
     state: present
     depends_on: [model-dir, cache-dir]

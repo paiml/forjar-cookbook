@@ -38,12 +38,14 @@ RUN install -m 0755 -d /etc/apt/keyrings && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y -qq docker-ce-cli && \
     rm -rf /var/lib/apt/lists/*
 
-# Tools that recipes run INSIDE the target (forjar, b3sum), each pinned by
+# Tools that recipes run INSIDE the target (forjar, b3sum, apr), each pinned by
 # version AND sha256 and checked before install: see install-tools.sh.
 ARG FORJAR_VERSION=1.34.2
 ARG FORJAR_SHA256=acb684a1f5a66ce56480eacbbeae836ac4f6666a4aee5f50fa7dc04614198a2c
 ARG B3SUM_VERSION=1.8.9
 ARG B3SUM_SHA256=485254ddd11d29ec6c395f71e022f4a481e73868f531accb5f92391994503305
+ARG APR_VERSION=0.75.4
+ARG APR_SHA256=865b09bc7059ab35cecc32e5430bd94bc2c23f12c3de86f9736e2bd2aa217cd0
 COPY install-tools.sh /tmp/install-tools.sh
 RUN sh /tmp/install-tools.sh && rm /tmp/install-tools.sh
 
