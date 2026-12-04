@@ -124,18 +124,17 @@ const WRAPPERS: [&str; 17] = [
 ];
 
 /// The argv after `forjar` when `seg` runs forjar: leading wrappers
-/// (`if`, `then`, `timeout N`, `NAME=value`, ...) and an opening `$(`
-/// (`V=$(forjar ...)` included), `(` or backtick are skipped; the argv stops
+/// (`if`, `then`, `sudo`, `timeout N`, `NAME=value`, ...) and an opening
+/// `(` or backtick are skipped (`forjar_calls` already split at every `$(`);
+/// forjar is matched by basename. Options of a wrapper (`sudo -u x`) are not
+/// skipped. The argv stops
 /// at a redirection, a closing `)` or a backtick.
 fn forjar_argv(seg: &str) -> Option<Vec<String>> {
     let words: Vec<&str> = seg.split_whitespace().collect();
     let start = wrapper_len(&words);
-    let first = words.get(start)?;
-    let first = match first.split_once("$(") {
-        Some((_, rest)) => rest,
-        None => first.trim_start_matches(['(', '`']),
-    };
-    (first == "forjar").then(|| argv_until_stop(&words[start + 1..]))
+    let first = words.get(start)?.trim_start_matches(['(', '`']);
+    let base = first.rsplit('/').next().unwrap_or(first);
+    (base == "forjar").then(|| argv_until_stop(&words[start + 1..]))
 }
 
 /// How many leading words are wrappers rather than the command itself.
@@ -144,7 +143,7 @@ fn wrapper_len(words: &[&str]) -> usize {
     while let Some(w) = words.get(i) {
         i += match *w {
             "timeout" => 1 + timeout_args_len(&words[i + 1..]),
-            w if WRAPPERS.contains(&w) || w.ends_with("$(") || w == "(" => 1,
+            w if WRAPPERS.contains(&w) || w == "(" => 1,
             w if w.contains('=') && !w.contains("$(") && !w.starts_with('-') => 1,
             _ => return i,
         };
@@ -212,7 +211,7 @@ fn forjar_calls(doc: &Value) -> Vec<(String, Vec<String>)> {
 #[test]
 fn forjar_call_extraction_sees_chains_and_wrappers() -> Result<(), String> {
     let doc: Value = serde_yaml_ng::from_str(
-        "params:\n  d: /r\nresources:\n  a:\n    type: task\n    command: |\n      forjar recipe sign -f {{params.d}}/x 2>/dev/null || \\\n        b3sum x > y\n      echo forjar done && forjar digest --verify x\n      V=$(forjar lock bogus -f x)\n      W=$( forjar status -f x)\n      sudo env A=1 forjar show -f x\n      { forjar graph -f x; }\n      echo got $(forjar tree -f x)\n      timeout 5 forjar drift -f x\n      timeout -s KILL -k 2 5 forjar plan -f x\n      if forjar validate -f x; then echo ok; fi\n    completion_check: \"forjar digest --verify y\"\n  b:\n    type: file\n    command: \"forjar nope\"\n",
+        "params:\n  d: /r\nresources:\n  a:\n    type: task\n    command: |\n      forjar recipe sign -f {{params.d}}/x 2>/dev/null || \\\n        b3sum x > y\n      echo forjar done && forjar digest --verify x\n      V=$(forjar lock bogus -f x)\n      W=$( forjar status -f x)\n      sudo env A=1 forjar show -f x\n      { forjar graph -f x; }\n      /usr/local/bin/forjar lint -f x\n      echo got $(forjar tree -f x)\n      timeout 5 forjar drift -f x\n      timeout -s KILL -k 2 5 forjar plan -f x\n      if forjar validate -f x; then echo ok; fi\n    completion_check: \"forjar digest --verify y\"\n  b:\n    type: file\n    command: \"forjar nope\"\n",
     )
     .map_err(|e| e.to_string())?;
     let got = forjar_calls(&doc);
@@ -223,6 +222,7 @@ fn forjar_call_extraction_sees_chains_and_wrappers() -> Result<(), String> {
         vec!["status", "-f", "x"],
         vec!["show", "-f", "x"],
         vec!["graph", "-f", "x"],
+        vec!["lint", "-f", "x"],
         vec!["tree", "-f", "x"],
         vec!["drift", "-f", "x"],
         vec!["plan", "-f", "x"],
