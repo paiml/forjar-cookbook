@@ -119,6 +119,7 @@ resources:
     type: task
     machine: target
     command: "command -v forjar && test -f /etc/forjar/pforge.yaml && test -d {{params.state_dir}}"
+    completion_check: "command -v forjar && test -f /etc/forjar/pforge.yaml && test -d {{params.state_dir}}"
     script: |
       #!/bin/bash
       set -euo pipefail

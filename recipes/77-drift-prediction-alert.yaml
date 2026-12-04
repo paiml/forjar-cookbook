@@ -60,6 +60,7 @@ resources:
     type: task
     machine: target
     command: "forjar drift-predict --state-dir {{params.state_dir}} --limit {{params.limit}} --json"
+    completion_check: "forjar drift-predict --state-dir {{params.state_dir}} --limit {{params.limit}} --json"
     depends_on: [event-log]
 
   # Alert check: fail if any high-risk predictions
