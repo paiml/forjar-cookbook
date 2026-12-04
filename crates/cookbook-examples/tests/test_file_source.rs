@@ -53,7 +53,7 @@ fn symlink_and_controller_source_are_clean() {
     let clean = "resources:\n  site:\n    type: file\n    path: /etc/a\n    content: x\n  \
                  link:\n    type: file\n    state: symlink\n    path: /etc/b\n    target: /etc/a\n  \
                  up:\n    type: file\n    path: /etc/c\n    source: files/c.conf\n";
-    assert!(target_path_sources(clean).is_empty());
+    assert_eq!(target_path_sources(clean), Vec::<String>::new());
 }
 
 #[test]
