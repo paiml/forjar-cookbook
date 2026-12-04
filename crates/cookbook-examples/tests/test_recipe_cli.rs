@@ -666,3 +666,117 @@ fn every_recipe_proved_config_proves() -> Result<(), String> {
         .then_some(())
         .ok_or_else(|| format!("configs forjar cannot prove:\n{}", bad.join("\n")))
 }
+
+/// `(task, check, [(path, content)])` for each task whose `completion_check`
+/// pipes forjar into grep and reads a file this recipe writes with `content`.
+/// Running the check on that content shows whether the grep can ever match
+/// (forjar-cookbook#41: recipe 80 grepped `est_seconds`, which forjar
+/// `cost-estimate` never prints; it prints `total_seconds`).
+/// `(task, check, [(path, content)])`: see [`grep_checks`].
+type GrepCheck = (String, String, Vec<(String, String)>);
+
+fn grep_checks(doc: &Value) -> Vec<GrepCheck> {
+    let params = doc.get("params").cloned().unwrap_or(Value::Null);
+    let Some(res) = doc.get("resources").and_then(Value::as_mapping) else {
+        return Vec::new();
+    };
+    let files: Vec<(String, String)> = res
+        .values()
+        .filter(|r| r.get("type").and_then(Value::as_str) == Some("file"))
+        .filter_map(|r| {
+            let path = r.get("path").and_then(Value::as_str)?;
+            let content = r.get("content").and_then(Value::as_str)?;
+            Some((substitute(path, &params), content.to_string()))
+        })
+        .collect();
+    let mut out = Vec::new();
+    for (name, r) in res {
+        if r.get("type").and_then(Value::as_str) != Some("task") {
+            continue;
+        }
+        let Some(check) = r.get("completion_check").and_then(Value::as_str) else {
+            continue;
+        };
+        let check = substitute(check, &params);
+        if !check.starts_with("forjar ") || !check.contains("| grep") {
+            continue;
+        }
+        let reads: Vec<(String, String)> = files
+            .iter()
+            .filter(|(p, _)| check.contains(p.as_str()))
+            .cloned()
+            .collect();
+        if !reads.is_empty() {
+            out.push((name.as_str().unwrap_or("?").to_string(), check, reads));
+        }
+    }
+    out
+}
+
+#[test]
+fn grep_check_extraction_pairs_the_check_with_the_file_it_reads() -> Result<(), String> {
+    let doc: Value = serde_yaml_ng::from_str(
+        "params:\n  c: /c.yaml\nresources:\n  fc:\n    type: file\n    path: '{{params.c}}'\n    content: C\n  \
+         g:\n    type: task\n    command: forjar cost-estimate -f {{params.c}} --json\n    \
+         completion_check: \"forjar cost-estimate -f {{params.c}} --json | grep -q 'k'\"\n  \
+         plain:\n    type: task\n    command: x\n    completion_check: forjar validate -f {{params.c}}\n  \
+         elsewhere:\n    type: task\n    command: x\n    completion_check: \"forjar drift-predict --json | grep -q 'k'\"\n",
+    )
+    .map_err(|e| e.to_string())?;
+    let got = grep_checks(&doc);
+    let want = vec![(
+        "g".to_string(),
+        "forjar cost-estimate -f /c.yaml --json | grep -q 'k'".to_string(),
+        vec![("/c.yaml".to_string(), "C".to_string())],
+    )];
+    (got == want)
+        .then_some(())
+        .ok_or_else(|| format!("got {got:?}"))
+}
+
+#[test]
+#[ignore = "needs the forjar binary: run by the validate-recipes CI job"]
+fn every_forjar_grep_check_matches_the_recipes_own_config() -> Result<(), String> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../recipes");
+    let tmp = std::env::temp_dir().join(format!("cookbook-grep-check-{}", std::process::id()));
+    let mut bad = Vec::new();
+    let mut checked = 0;
+    for e in fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))? {
+        let p = e.map_err(|e| e.to_string())?.path();
+        if p.extension().and_then(|x| x.to_str()) != Some("yaml") {
+            continue;
+        }
+        let text = fs::read_to_string(&p).map_err(|e| e.to_string())?;
+        let doc: Value =
+            serde_yaml_ng::from_str(&text).map_err(|e| format!("{}: {e}", p.display()))?;
+        let file = p.file_name().unwrap_or_default().to_string_lossy();
+        for (name, check, reads) in grep_checks(&doc) {
+            checked += 1;
+            let case = tmp.join(format!("{file}-{name}"));
+            fs::create_dir_all(&case).map_err(|e| e.to_string())?;
+            let mut run = check.clone();
+            for (i, (path, content)) in reads.iter().enumerate() {
+                let f = case.join(format!("in{i}.yaml"));
+                fs::write(&f, content).map_err(|e| e.to_string())?;
+                run = run.replace(path.as_str(), &f.to_string_lossy());
+            }
+            let st = Command::new("sh")
+                .args(["-c", &run])
+                .status()
+                .map_err(|e| format!("sh: {e}"))?;
+            if !st.success() {
+                bad.push(format!("{file}: {name}: {check}"));
+            }
+        }
+    }
+    let _ = fs::remove_dir_all(&tmp);
+    if checked == 0 {
+        return Err("no forjar | grep completion check found (recipe 80 has one)".into());
+    }
+    bad.is_empty().then_some(()).ok_or_else(|| {
+        format!(
+            "completion checks that never match the recipe's own config:\n{}",
+            bad.join("\n")
+        )
+    })
+}
