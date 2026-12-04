@@ -75,6 +75,7 @@ resources:
           machine: app
           provider: apt
           packages: [python3]
+          version: "3.12.3-0ubuntu2.1"  # pinned: forjar prove fails I9 input-purity on an unpinned package
         app-conf:
           type: file
           machine: app
@@ -93,7 +94,7 @@ resources:
     machine: target
     command: "forjar prove -f {{params.config_path}}"
     depends_on: [sample-config]
-    completion_check: "forjar prove -f {{params.config_path}} 2>&1 | grep -q 'passed'"
+    completion_check: "forjar prove -f {{params.config_path}}"  # exit code: "8/9 proofs passed" also matches 'passed'
 
   # Generate SLSA provenance attestation
   provenance:

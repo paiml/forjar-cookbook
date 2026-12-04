@@ -447,15 +447,10 @@ fn every_recipe_task_declares_evidence() -> Result<(), String> {
         )
     })
 }
-
-/// The `forjar config-merge A B` calls a recipe makes without
-/// `--allow-collisions`, each with the recipe's own `content` for A and B (the
-/// file resources whose `path` is A and B). forjar refuses a merge whose
-/// inputs define the same machine or resource, so a recipe that merges such
-/// files fails at apply (recipe 83, Qualify at 77dfa3b).
-/// The positional input paths of a `config-merge` argv (after the
-/// subcommand), skipping flags and the value of `-o`/`--output`.
-fn merge_input_paths(args: &[String]) -> Vec<&String> {
+/// The input paths of a forjar argv (after the subcommand): its positional
+/// arguments and `-f` values, skipping other flags and the value of
+/// `-o`/`--output`.
+fn input_paths(args: &[String]) -> Vec<&String> {
     let mut skip = false;
     args.iter()
         .filter(|a| {
@@ -465,7 +460,13 @@ fn merge_input_paths(args: &[String]) -> Vec<&String> {
         .collect()
 }
 
-fn config_merges(doc: &Value) -> Vec<(String, Vec<(String, String)>)> {
+/// The forjar calls in `doc` that `keep` selects, each with the recipe's own
+/// `content` for its input files (the file resources whose `path` is an
+/// input).
+fn embedded_inputs(
+    doc: &Value,
+    keep: impl Fn(&[String]) -> bool,
+) -> Vec<(String, Vec<(String, String)>)> {
     let params = doc.get("params").cloned().unwrap_or(Value::Null);
     let Some(res) = doc.get("resources").and_then(Value::as_mapping) else {
         return Vec::new();
@@ -478,18 +479,38 @@ fn config_merges(doc: &Value) -> Vec<(String, Vec<(String, String)>)> {
     };
     forjar_calls(doc)
         .into_iter()
-        .filter(|(_, argv)| {
-            argv.first().map(String::as_str) == Some("config-merge")
-                && !argv.iter().any(|a| a == "--allow-collisions")
-        })
+        .filter(|(_, argv)| keep(argv))
         .map(|(name, argv)| {
-            let inputs = merge_input_paths(&argv[1..])
+            let inputs = input_paths(&argv[1..])
                 .into_iter()
                 .filter_map(|a| content_at(a).map(|c| (a.clone(), c)))
                 .collect();
             (name, inputs)
         })
         .collect()
+}
+
+/// The `forjar config-merge A B` calls a recipe makes without
+/// `--allow-collisions`, each with the recipe's own `content` for A and B.
+/// forjar refuses a merge whose inputs define the same machine or resource,
+/// so a recipe that merges such files fails at apply (recipe 83, Qualify at
+/// 77dfa3b).
+fn config_merges(doc: &Value) -> Vec<(String, Vec<(String, String)>)> {
+    embedded_inputs(doc, |argv| {
+        argv.first().map(String::as_str) == Some("config-merge")
+            && !argv.iter().any(|a| a == "--allow-collisions")
+    })
+}
+
+/// The `forjar prove -f C` calls a recipe makes, each with the recipe's own
+/// `content` for C. `forjar prove` exits 1 when any proof obligation is not
+/// met, so a recipe that proves a config forjar cannot prove fails at apply
+/// (recipe 79 `convergence-proof`, Qualify at 77dfa3b: I9 input-purity,
+/// "unpinned package version").
+fn proves(doc: &Value) -> Vec<(String, Vec<(String, String)>)> {
+    embedded_inputs(doc, |argv| {
+        argv.first().map(String::as_str) == Some("prove")
+    })
 }
 
 #[test]
@@ -572,4 +593,76 @@ fn every_recipe_config_merge_inputs_merge() -> Result<(), String> {
             bad.join("\n")
         )
     })
+}
+
+#[test]
+fn prove_extraction_pairs_the_config_with_content() -> Result<(), String> {
+    let doc: Value = serde_yaml_ng::from_str(
+        "params:\n  c: /c.yaml\nresources:\n  fc:\n    type: file\n    path: '{{params.c}}'\n    content: C\n  \
+         p:\n    type: task\n    command: forjar prove -f {{params.c}}\n    completion_check: forjar prove -f /other.yaml\n  \
+         m:\n    type: task\n    command: forjar lineage -f {{params.c}}\n",
+    )
+    .map_err(|e| e.to_string())?;
+    let got = proves(&doc);
+    let want = vec![
+        (
+            "p".to_string(),
+            vec![("/c.yaml".to_string(), "C".to_string())],
+        ),
+        ("p".to_string(), vec![]),
+    ];
+    (got == want)
+        .then_some(())
+        .ok_or_else(|| format!("got {got:?}"))
+}
+
+/// Run `forjar prove -f` on `content` (written under `case`): its output if
+/// forjar cannot prove it, `None` if every obligation passes.
+fn prove_refusal(case: &Path, content: &str) -> Result<Option<String>, String> {
+    fs::create_dir_all(case).map_err(|e| e.to_string())?;
+    let f = case.join("config.yaml");
+    fs::write(&f, content).map_err(|e| e.to_string())?;
+    let out = Command::new("forjar")
+        .args(["prove", "-f"])
+        .arg(&f)
+        .output()
+        .map_err(|e| format!("forjar not runnable (CI installs it): {e}"))?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let fails: Vec<&str> = text.lines().filter(|l| l.starts_with("[FAIL]")).collect();
+    Ok((!out.status.success()).then(|| fails.join("; ")))
+}
+
+#[test]
+#[ignore = "needs the forjar binary: run by the validate-recipes CI job"]
+fn every_recipe_proved_config_proves() -> Result<(), String> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../recipes");
+    let tmp = std::env::temp_dir().join(format!("cookbook-prove-{}", std::process::id()));
+    let mut bad = Vec::new();
+    let mut checked = 0;
+    for e in fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))? {
+        let p = e.map_err(|e| e.to_string())?.path();
+        if p.extension().and_then(|x| x.to_str()) != Some("yaml") {
+            continue;
+        }
+        let text = fs::read_to_string(&p).map_err(|e| e.to_string())?;
+        let doc: Value =
+            serde_yaml_ng::from_str(&text).map_err(|e| format!("{}: {e}", p.display()))?;
+        let file = p.file_name().unwrap_or_default().to_string_lossy();
+        for (name, inputs) in proves(&doc) {
+            for (i, (_, content)) in inputs.iter().enumerate() {
+                checked += 1;
+                let case = tmp.join(format!("{file}-{name}-{i}"));
+                if let Some(err) = prove_refusal(&case, content)? {
+                    bad.push(format!("{file}: {name}: {err}"));
+                }
+            }
+        }
+    }
+    let _ = fs::remove_dir_all(&tmp);
+    if checked == 0 {
+        return Err("no forjar prove call found (recipe 79 has one)".into());
+    }
+    bad.is_empty()
+        .then_some(())
+        .ok_or_else(|| format!("configs forjar cannot prove:\n{}", bad.join("\n")))
 }
