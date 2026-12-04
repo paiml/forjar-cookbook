@@ -66,6 +66,17 @@ resources:
     tags: [container, security]
     resource_group: podman
 
+  # The rootless user that runs the containers; every file below it owns
+  # must exist first (chown: invalid user: 'appuser' without it).
+  host-user:
+    type: user
+    machine: container-host
+    name: "{{params.host_user}}"
+    home: "/home/{{params.host_user}}"
+    shell: /bin/bash
+    tags: [container, security]
+    resource_group: podman
+
   systemd-user-dir:
     type: file
     machine: container-host
@@ -73,7 +84,7 @@ resources:
     state: directory
     owner: "{{params.host_user}}"
     mode: '0755'
-    depends_on: [podman-pkg]
+    depends_on: [podman-pkg, host-user]
     tags: [container, systemd]
     resource_group: podman
 
