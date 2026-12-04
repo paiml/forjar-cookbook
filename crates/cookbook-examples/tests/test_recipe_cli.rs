@@ -118,8 +118,9 @@ fn every_recipe_forjar_command_parses() -> Result<(), String> {
 }
 
 /// Shell words that can precede a command in a segment without being it.
-const WRAPPERS: [&str; 10] = [
-    "if", "then", "else", "elif", "do", "while", "until", "!", "time", "exec",
+const WRAPPERS: [&str; 17] = [
+    "if", "then", "else", "elif", "do", "while", "until", "!", "time", "exec", "sudo", "env",
+    "command", "nohup", "xargs", "{", "nice",
 ];
 
 /// The argv after `forjar` when `seg` runs forjar: leading wrappers
@@ -211,7 +212,7 @@ fn forjar_calls(doc: &Value) -> Vec<(String, Vec<String>)> {
 #[test]
 fn forjar_call_extraction_sees_chains_and_wrappers() -> Result<(), String> {
     let doc: Value = serde_yaml_ng::from_str(
-        "params:\n  d: /r\nresources:\n  a:\n    type: task\n    command: |\n      forjar recipe sign -f {{params.d}}/x 2>/dev/null || \\\n        b3sum x > y\n      echo forjar done && forjar digest --verify x\n      V=$(forjar lock bogus -f x)\n      W=$( forjar status -f x)\n      timeout 5 forjar drift -f x\n      timeout -s KILL -k 2 5 forjar plan -f x\n      if forjar validate -f x; then echo ok; fi\n  b:\n    type: file\n    command: \"forjar nope\"\n",
+        "params:\n  d: /r\nresources:\n  a:\n    type: task\n    command: |\n      forjar recipe sign -f {{params.d}}/x 2>/dev/null || \\\n        b3sum x > y\n      echo forjar done && forjar digest --verify x\n      V=$(forjar lock bogus -f x)\n      W=$( forjar status -f x)\n      sudo env A=1 forjar show -f x\n      { forjar graph -f x; }\n      timeout 5 forjar drift -f x\n      timeout -s KILL -k 2 5 forjar plan -f x\n      if forjar validate -f x; then echo ok; fi\n  b:\n    type: file\n    command: \"forjar nope\"\n",
     )
     .map_err(|e| e.to_string())?;
     let got = forjar_calls(&doc);
@@ -220,6 +221,8 @@ fn forjar_call_extraction_sees_chains_and_wrappers() -> Result<(), String> {
         vec!["digest", "--verify", "x"],
         vec!["lock", "bogus", "-f", "x"],
         vec!["status", "-f", "x"],
+        vec!["show", "-f", "x"],
+        vec!["graph", "-f", "x"],
         vec!["drift", "-f", "x"],
         vec!["plan", "-f", "x"],
         vec!["validate", "-f", "x"],
