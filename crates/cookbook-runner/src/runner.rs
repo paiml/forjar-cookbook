@@ -114,6 +114,9 @@ impl RecipeRunner {
             "--state-dir",
             &state_dir.display().to_string(),
             "--yes",
+            // Each failed resource's JIDOKA reason and output; without it the
+            // report shows only "N failed".
+            "-v",
         ])
     }
 

@@ -185,9 +185,16 @@ mod tests;
 /// Lines of a failed step's output kept in the report.
 pub const FAILED_OUTPUT_TAIL: usize = 20;
 
-/// Append the last [`FAILED_OUTPUT_TAIL`] non-empty output lines of a failed
-/// step, indented, so a runner log says WHY a step failed, not only that it
-/// did (the 2026-10-16 runner run reported 98 apply failures with no cause).
+/// Most `JIDOKA:` reason lines (with their `!` detail lines) kept from above
+/// the tail of a failed step's output.
+pub const FAILED_REASON_LINES: usize = 40;
+
+/// Append a failed step's `JIDOKA:` reason lines from above the tail (up to
+/// [`FAILED_REASON_LINES`]), then its last [`FAILED_OUTPUT_TAIL`] non-empty
+/// output lines, indented, so a runner log says WHY a step failed, not only
+/// that it did (the 2026-10-16 runner run reported 98 apply failures with no
+/// cause; on 2026-12-04, 32 apply failures showed only "N failed", because
+/// forjar prints each resource's reason above its summary).
 fn push_failed_output(lines: &mut Vec<String>, outcome: &RunOutcome) {
     if outcome.exit_code == 0 {
         return;
@@ -198,5 +205,11 @@ fn push_failed_output(lines: &mut Vec<String>, outcome: &RunOutcome) {
         .filter(|l| !l.trim().is_empty())
         .collect();
     let start = out.len().saturating_sub(FAILED_OUTPUT_TAIL);
-    lines.extend(out[start..].iter().map(|l| format!("    | {l}")));
+    let mut in_reason = false;
+    let reasons = out[..start].iter().filter(|l| {
+        in_reason = l.starts_with("JIDOKA:") || (in_reason && l.trim_start().starts_with('!'));
+        in_reason
+    });
+    let kept = reasons.take(FAILED_REASON_LINES).chain(&out[start..]);
+    lines.extend(kept.map(|l| format!("    | {l}")));
 }
