@@ -21,21 +21,43 @@ fn is_hf(source: &str) -> bool {
         && source.contains('/')
 }
 
-/// `hf://org/repo/<file...>` with a non-empty file part.
+/// `hf://org/repo/<file...>`: at least three `/`-separated segments, none empty.
 fn names_one_file(source: &str) -> bool {
     source
         .strip_prefix("hf://")
-        .map(|rest| rest.splitn(3, '/').collect::<Vec<_>>())
-        .is_some_and(|p| p.len() == 3 && p.iter().all(|s| !s.is_empty()) && !p[2].ends_with('/'))
+        .map(|rest| rest.split('/').collect::<Vec<_>>())
+        .is_some_and(|p| p.len() >= 3 && p.iter().all(|s| !s.is_empty()))
 }
 
-/// Model resources whose (param-resolved) HF source is not one named file.
-fn whole_repo_sources(doc: &Value) -> Vec<String> {
+/// `raw` with every `{{params.<key>}}` replaced by that param's string value.
+fn resolve(raw: &str, params: &Value) -> String {
+    let mut out = String::new();
+    let mut rest = raw;
+    while let Some(at) = rest.find("{{params.") {
+        out.push_str(&rest[..at]);
+        let tail = &rest[at + "{{params.".len()..];
+        let Some(end) = tail.find("}}") else {
+            out.push_str(&rest[at..]);
+            return out;
+        };
+        let key = &tail[..end];
+        match params.get(key).and_then(Value::as_str) {
+            Some(v) => out.push_str(v),
+            None => out.push_str(&rest[at..at + "{{params.".len() + end + 2]),
+        }
+        rest = &tail[end + 2..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The recipe's HF model sources (param-resolved), and those naming no file.
+fn hf_sources(doc: &Value) -> (usize, Vec<String>) {
     let params = doc.get("params").cloned().unwrap_or(Value::Null);
     let Some(resources) = doc.get("resources").and_then(Value::as_mapping) else {
-        return Vec::new();
+        return (0, Vec::new());
     };
-    let mut bad = Vec::new();
+    let (mut hf, mut bad) = (0, Vec::new());
     for (id, r) in resources {
         if r.get("type").and_then(Value::as_str) != Some("model") {
             continue;
@@ -43,16 +65,16 @@ fn whole_repo_sources(doc: &Value) -> Vec<String> {
         let Some(raw) = r.get("source").and_then(Value::as_str) else {
             continue;
         };
-        let source = raw
-            .strip_prefix("{{params.")
-            .and_then(|k| k.strip_suffix("}}"))
-            .and_then(|k| params.get(k)?.as_str())
-            .unwrap_or(raw);
-        if is_hf(source) && !names_one_file(source) {
+        let source = resolve(raw, &params);
+        if !is_hf(&source) {
+            continue;
+        }
+        hf += 1;
+        if !names_one_file(&source) {
             bad.push(format!("{}: {source}", id.as_str().unwrap_or("?")));
         }
     }
-    bad
+    (hf, bad)
 }
 
 #[test]
@@ -65,6 +87,7 @@ fn hf_source_check_accepts_only_one_named_file() {
         "hf://org/repo",
         "hf://org/repo/",
         "hf://org//f.gguf",
+        "hf://org/repo//file.gguf",
     ] {
         assert!(!names_one_file(bad), "{bad}");
     }
@@ -84,18 +107,12 @@ fn every_hf_model_source_names_one_file() -> Result<(), String> {
             continue;
         }
         let text = fs::read_to_string(&p).map_err(|e| e.to_string())?;
-        if !text.contains("type: model") {
-            continue;
-        }
         let doc: Value =
             serde_yaml_ng::from_str(&text).map_err(|e| format!("{}: {e}", p.display()))?;
-        hf_models += text.matches("hf://").count();
+        let (hf, wrong) = hf_sources(&doc);
+        hf_models += hf;
         let file = p.file_name().unwrap_or_default().to_string_lossy();
-        bad.extend(
-            whole_repo_sources(&doc)
-                .into_iter()
-                .map(|e| format!("{file}: {e}")),
-        );
+        bad.extend(wrong.into_iter().map(|e| format!("{file}: {e}")));
     }
     if !bad.is_empty() {
         return Err(format!(
@@ -106,4 +123,38 @@ fn every_hf_model_source_names_one_file() -> Result<(), String> {
     (hf_models > 0)
         .then_some(())
         .ok_or_else(|| "no recipe pulls a model from HF; the check is vacuous".into())
+}
+
+#[test]
+fn hf_sources_parses_every_spelling_and_resolves_embedded_params() -> Result<(), String> {
+    let doc: Value = serde_yaml_ng::from_str(
+        "params:\n  dir: /opt/models\n  org: someorg\n  hf: \"hf://o/r/f.gguf\"\n\
+         resources:\n\
+         \x20 quoted:\n    type: \"model\"\n    source: \"org/repo\"\n\
+         \x20 local:\n    type: model\n    source: \"{{params.dir}}/custom-v1.bin\"\n\
+         \x20 embedded:\n    type: model\n    source: \"{{params.org}}/repo\"\n\
+         \x20 named:\n    type: model\n    source: \"{{params.hf}}\"\n\
+         \x20 not-a-model:\n    type: file\n    source: \"org/repo\"\n",
+    )
+    .map_err(|e| e.to_string())?;
+    assert_eq!(
+        hf_sources(&doc),
+        (
+            3,
+            vec![
+                "quoted: org/repo".to_string(),
+                "embedded: someorg/repo".to_string()
+            ]
+        ),
+        "a quoted type is still a model; a param-prefixed path is local; HF count is parsed, not textual"
+    );
+    assert_eq!(
+        resolve("{{params.nope}}/x", &Value::Null),
+        "{{params.nope}}/x"
+    );
+    assert_eq!(
+        resolve("a{{params.unclosed", &Value::Null),
+        "a{{params.unclosed"
+    );
+    Ok(())
 }
