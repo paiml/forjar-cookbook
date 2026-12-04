@@ -342,3 +342,77 @@ fn qualify_stops_on_apply_failure() {
     assert!(result.idempotent_apply.is_none());
     assert!(!result.idempotent);
 }
+
+/// A fake forjar for `apply` (`$5` is the state dir): it records `resource_failed`
+/// for `m/r` in `m/events.jsonl` the way forjar does, prints `printed`, and exits 1.
+#[allow(clippy::expect_used)]
+fn write_failing_apply(printed: &str) -> (tempfile::TempDir, std::path::PathBuf) {
+    let dir = tempfile::tempdir().expect("create temp dir");
+    let script_path = dir.path().join("fake-forjar.sh");
+    let event = r#"{"ts":"t","event":"resource_failed","machine":"m","resource":"r","error":"exit code 3 — the command FAILED. Under `set -euo pipefail` the script\nstops at the first failing line.\n\n--- stderr (5 bytes) ---\nboom\n--- stdout (3 bytes) ---\nout\n"}"#;
+    let content = format!(
+        "#!/bin/bash\nmkdir -p \"$5/m\"\nprintf '%s\\n' '{event}' >> \"$5/m/events.jsonl\"\necho '{printed}'\necho 'Apply completed with errors: 1 FAILED'\nexit 1\n"
+    );
+    {
+        use std::io::Write;
+        let mut f = std::fs::File::create(&script_path).expect("create script");
+        f.write_all(content.as_bytes()).expect("write script");
+        f.sync_all().expect("sync script");
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&script_path, std::fs::Permissions::from_mode(0o755))
+            .expect("set permissions");
+        wait_until_executable(&script_path);
+    }
+    (dir, script_path)
+}
+
+/// forjar prints a failed resource's reason only under `failure: stop_on_first`;
+/// under `continue_independent` it records the reason in `events.jsonl` and
+/// prints nothing (Qualify at 77dfa3b: 22 of 33 failed recipes had no reason).
+/// `apply` puts the recorded reasons of this run's failures in front of the
+/// output, as `JIDOKA:` lines the report keeps; failures from an earlier
+/// apply in the same state dir are left out.
+#[test]
+#[allow(clippy::expect_used)]
+fn apply_shows_failure_reasons_forjar_recorded_but_did_not_print() {
+    let (_guard, script) = write_failing_apply("untitled");
+    let state = tempfile::tempdir().expect("state dir");
+    let old = r#"{"event":"resource_failed","machine":"m","resource":"old","error":"stale"}"#;
+    std::fs::create_dir_all(state.path().join("m")).expect("machine dir");
+    std::fs::write(state.path().join("m/events.jsonl"), format!("{old}\n")).expect("old event");
+    let outcome =
+        RecipeRunner::new(&script.display().to_string()).apply(Path::new("r.yaml"), state.path());
+    assert_eq!(outcome.exit_code, 1);
+    let lines: Vec<&str> = outcome.output.lines().collect();
+    assert_eq!(
+        lines.first().copied(),
+        Some(
+            "JIDOKA: m/r failed (recorded in events.jsonl): exit code 3 — the command FAILED. Under `set -euo pipefail` the script"
+        ),
+        "{}",
+        outcome.output
+    );
+    assert!(lines.contains(&"  ! boom"), "{}", outcome.output);
+    assert!(!outcome.output.contains("m/old"), "{}", outcome.output);
+    assert!(outcome.output.contains("Apply completed with errors"));
+}
+
+/// A reason forjar already printed is not repeated.
+#[test]
+#[allow(clippy::expect_used)]
+fn apply_does_not_repeat_a_reason_forjar_printed() {
+    let (_guard, script) =
+        write_failing_apply("JIDOKA: m/r failed — dependents will be skipped: exit code 3");
+    let state = tempfile::tempdir().expect("state dir");
+    let outcome =
+        RecipeRunner::new(&script.display().to_string()).apply(Path::new("r.yaml"), state.path());
+    assert_eq!(
+        outcome.output.matches("JIDOKA: m/r failed").count(),
+        1,
+        "{}",
+        outcome.output
+    );
+}
