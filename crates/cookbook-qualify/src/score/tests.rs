@@ -37,6 +37,48 @@ fn grade_from_csv_all_variants() {
 }
 
 #[test]
+fn grade_from_csv_upper_each_letter() {
+    assert_eq!(Grade::from_csv("A").unwrap(), Grade::A);
+    assert_eq!(Grade::from_csv("B").unwrap(), Grade::B);
+    assert_eq!(Grade::from_csv("C").unwrap(), Grade::C);
+    assert_eq!(Grade::from_csv("D").unwrap(), Grade::D);
+    assert_eq!(Grade::from_csv("F").unwrap(), Grade::F);
+}
+
+#[test]
+fn grade_from_csv_lowercase_each_letter() {
+    assert_eq!(Grade::from_csv("a").unwrap(), Grade::A);
+    assert_eq!(Grade::from_csv("b").unwrap(), Grade::B);
+    assert_eq!(Grade::from_csv("c").unwrap(), Grade::C);
+    assert_eq!(Grade::from_csv("d").unwrap(), Grade::D);
+    assert_eq!(Grade::from_csv("f").unwrap(), Grade::F);
+}
+
+#[test]
+fn grade_from_csv_trims_padding() {
+    assert_eq!(Grade::from_csv(" A ").unwrap(), Grade::A);
+    assert_eq!(Grade::from_csv("\tB\t").unwrap(), Grade::B);
+    assert_eq!(Grade::from_csv("\nC\n").unwrap(), Grade::C);
+    assert_eq!(Grade::from_csv("  d  ").unwrap(), Grade::D);
+}
+
+#[test]
+fn grade_from_csv_empty_and_blank_is_f() {
+    assert_eq!(Grade::from_csv("").unwrap(), Grade::F);
+    assert_eq!(Grade::from_csv("   ").unwrap(), Grade::F);
+}
+
+#[test]
+fn grade_from_csv_unknown_is_err_containing_text() {
+    let err = Grade::from_csv("Q").unwrap_err();
+    assert!(err.contains("unknown grade"), "got: {err}");
+    assert!(err.contains('Q'), "got: {err}");
+
+    let err = Grade::from_csv(" xyz ").unwrap_err();
+    assert!(err.contains("XYZ"), "got: {err}");
+}
+
+#[test]
 fn grade_as_str() {
     assert_eq!(Grade::A.as_str(), "A");
     assert_eq!(Grade::F.as_str(), "F");
