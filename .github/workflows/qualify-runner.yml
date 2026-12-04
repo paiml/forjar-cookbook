@@ -81,6 +81,17 @@ jobs:
       - name: Build qualification target image
         run: make test-image
 
+      # forjar reuses any running container with the machine's name and never
+      # checks its image, so a recipe container left by an earlier run on this
+      # Docker daemon outlives the image rebuilt above (run 47398380835: image
+      # had apr 0.75.4, recipe 70's reused container had none).
+      - name: Remove recipe containers from earlier runs
+        run: |
+          set -euo pipefail
+          docker ps -aq --filter name=^forjar-cookbook- > "$RUNNER_TEMP/stale-recipe-containers"
+          echo "removing $(wc -l < "$RUNNER_TEMP/stale-recipe-containers") container(s)"
+          xargs -r docker rm -f < "$RUNNER_TEMP/stale-recipe-containers" >/dev/null
+
       - name: Qualify recipes
         env:
           # `inputs.recipe` IS EMPTY ON A PUSH. The `default: 'all'` under

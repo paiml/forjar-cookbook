@@ -77,3 +77,53 @@ fn run_limit_check_flags_each_missing_limit() -> Result<(), String> {
     );
     Ok(())
 }
+
+/// Index of the first step whose `run` removes the recipes' containers, and
+/// of the `Qualify recipes` step.
+///
+/// forjar reuses any running container with the machine's name and never
+/// checks its image (forjar v1.34.2 `src/transport/container.rs`). With
+/// `ephemeral: false` a container from an earlier run on the same Docker
+/// daemon outlives an image rebuild: run 47398380835 built the image with
+/// apr 0.75.4, and recipe 70 still found no apr in its reused container.
+fn cleanup_and_qualify_steps(wf: &Value) -> (Option<usize>, Option<usize>) {
+    let steps = wf
+        .get("jobs")
+        .and_then(|j| j.get("qualify"))
+        .and_then(|q| q.get("steps"))
+        .and_then(Value::as_sequence)
+        .cloned()
+        .unwrap_or_default();
+    let cleanup = steps.iter().position(|s| {
+        s.get("run")
+            .and_then(Value::as_str)
+            .is_some_and(|r| r.contains("docker rm -f") && r.contains("forjar-cookbook-"))
+    });
+    let qualify = steps
+        .iter()
+        .position(|s| s.get("name").and_then(Value::as_str) == Some("Qualify recipes"));
+    (cleanup, qualify)
+}
+
+#[test]
+fn qualify_starts_from_containers_of_the_image_it_built() -> Result<(), String> {
+    match cleanup_and_qualify_steps(&workflow()?) {
+        (Some(c), Some(q)) if c < q => Ok(()),
+        got => Err(format!(
+            "need a step removing forjar-cookbook-* containers before `Qualify recipes`; got (cleanup, qualify) = {got:?}"
+        )),
+    }
+}
+
+#[test]
+fn cleanup_step_must_come_before_qualify() -> Result<(), String> {
+    let parse = |s: &str| serde_yaml_ng::from_str::<Value>(s).map_err(|e| e.to_string());
+    let after = parse(
+        "jobs:\n  qualify:\n    steps:\n      - name: Qualify recipes\n        run: q\n      - run: docker rm -f forjar-cookbook-x\n",
+    )?;
+    assert_eq!(cleanup_and_qualify_steps(&after), (Some(1), Some(0)));
+    let none =
+        parse("jobs:\n  qualify:\n    steps:\n      - name: Qualify recipes\n        run: q\n")?;
+    assert_eq!(cleanup_and_qualify_steps(&none), (None, Some(0)));
+    Ok(())
+}
