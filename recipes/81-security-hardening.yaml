@@ -115,7 +115,7 @@ resources:
   sbom:
     type: task
     machine: target
-    command: "forjar sbom -f {{params.config_path}} -s {{params.state_dir}} --json"
+    command: "forjar sbom -f {{params.config_path}} --state-dir {{params.state_dir}} --json"
     depends_on: [sample-config, state-dir]
 
   # Generate CBOM (Cryptographic Bill of Materials)

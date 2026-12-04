@@ -40,6 +40,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Install forjar
         run: cargo install forjar --locked
+      - name: Every recipe forjar command parses (forjar-cookbook#41 cause 5)
+        run: cargo test -p cookbook-examples --test test_recipe_cli -- --include-ignored
       - name: Validate all recipes (98/98 must pass)
         run: cargo run --example validate_all
       - name: Plan all recipes (98/98 must pass)

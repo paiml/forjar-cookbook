@@ -113,14 +113,14 @@ resources:
   merge-configs:
     type: task
     machine: target
-    command: "forjar config-merge {{params.base_config}} {{params.overlay_config}} --json"
+    command: "forjar config-merge {{params.base_config}} {{params.overlay_config}} -o {{params.merged_config}}"
     depends_on: [base-config, overlay-config]
 
   # Extract only database resources by tag
   extract-db:
     type: task
     machine: target
-    command: "forjar extract -f {{params.base_config}} --tag database"
+    command: "forjar extract -f {{params.base_config}} --tags database"
     depends_on: [base-config]
 
   # Cross-machine dependency analysis
@@ -134,5 +134,5 @@ resources:
   iso-export:
     type: task
     machine: target
-    command: "forjar iso-export -f {{params.base_config}} --json"
+    command: "forjar iso-export -f {{params.base_config}} -o {{params.iso_output}} --json"
     depends_on: [base-config]

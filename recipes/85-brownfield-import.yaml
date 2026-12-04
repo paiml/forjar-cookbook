@@ -93,7 +93,7 @@ resources:
   import-state:
     type: task
     machine: target
-    command: "forjar import-brownfield -f {{params.config_path}} -s {{params.state_dir}} --json"
+    command: "forjar import-brownfield -m localhost -o {{params.state_dir}}/brownfield.yaml --json"
     depends_on: [sample-config, state-dir]
 
   # Service catalog — what's available
@@ -114,12 +114,12 @@ resources:
   sign-config:
     type: task
     machine: target
-    command: "forjar sign -f {{params.config_path}} --json"
-    depends_on: [sample-config]
+    command: "forjar lock-sign --state-dir {{params.state_dir}} --key file:{{params.signing_key}} --json"
+    depends_on: [sample-config, state-dir]
 
   # State reconstruction — rebuild state from event log
   reconstruct:
     type: task
     machine: target
-    command: "forjar state-reconstruct -s {{params.state_dir}} --json"
+    command: "forjar state-reconstruct -m target --at 2099-01-01T00:00:00Z --state-dir {{params.state_dir}} --json"
     depends_on: [state-dir]
