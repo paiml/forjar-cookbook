@@ -92,7 +92,7 @@ resources:
     path: /etc/haproxy/haproxy.cfg
     owner: root
     mode: '0644'
-    content: |
+    content: &haproxy_cfg |
       global
           log /dev/log local0
           maxconn 4096
@@ -123,7 +123,8 @@ resources:
     type: file
     machine: lb-standby
     path: /etc/haproxy/haproxy.cfg
-    source: /etc/haproxy/haproxy.cfg
+    # same config as the primary; a `source:` would be read on the controller, not lb-primary (#53)
+    content: *haproxy_cfg
     owner: root
     mode: '0644'
     depends_on: [haproxy-pkg-standby]

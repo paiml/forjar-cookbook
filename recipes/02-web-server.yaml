@@ -92,13 +92,13 @@ resources:
     resource_group: web-server
 
   nginx-enable:
-    # Deploy managed configuration file
+    # Enable the site: sites-enabled holds a symlink to sites-available on the host
+    # (a file `source:` is read on the controller, where this path never exists; #53)
     type: file
     machine: webhost
+    state: symlink
     path: "/etc/nginx/sites-enabled/{{params.domain}}"
-    source: "/etc/nginx/sites-available/{{params.domain}}"
-    owner: root
-    mode: '0644'
+    target: "/etc/nginx/sites-available/{{params.domain}}"
     # Dependency ordering
     depends_on: [nginx-site]
     tags: [web, nginx]
