@@ -116,3 +116,167 @@ fn every_recipe_forjar_command_parses() -> Result<(), String> {
         Err(format!("{} commands do not parse: {bad:#?}", bad.len()))
     }
 }
+
+/// Shell words that can precede a command in a segment without being it.
+const WRAPPERS: [&str; 17] = [
+    "if", "then", "else", "elif", "do", "while", "until", "!", "time", "exec", "sudo", "env",
+    "command", "nohup", "xargs", "{", "nice",
+];
+
+/// The argv after `forjar` when `seg` runs forjar: leading wrappers
+/// (`if`, `then`, `sudo`, `timeout N`, `NAME=value`, ...) and an opening
+/// `(` or backtick are skipped (`forjar_calls` already split at every `$(`);
+/// forjar is matched by basename. Options of a wrapper (`sudo -u x`) are not
+/// skipped. The argv stops
+/// at a redirection, a closing `)` or a backtick.
+fn forjar_argv(seg: &str) -> Option<Vec<String>> {
+    let words: Vec<&str> = seg.split_whitespace().collect();
+    let start = wrapper_len(&words);
+    let first = words.get(start)?.trim_start_matches(['(', '`']);
+    let base = first.rsplit('/').next().unwrap_or(first);
+    (base == "forjar").then(|| argv_until_stop(&words[start + 1..]))
+}
+
+/// How many leading words are wrappers rather than the command itself.
+fn wrapper_len(words: &[&str]) -> usize {
+    let mut i = 0;
+    while let Some(w) = words.get(i) {
+        i += match *w {
+            "timeout" => 1 + timeout_args_len(&words[i + 1..]),
+            w if WRAPPERS.contains(&w) || w == "(" => 1,
+            w if w.contains('=') && !w.contains("$(") && !w.starts_with('-') => 1,
+            _ => return i,
+        };
+    }
+    i
+}
+
+/// Words `timeout` takes before its command: options (`-s KILL`, `-k 5`,
+/// `--preserve-status`, `--signal=TERM`) and then the duration.
+fn timeout_args_len(words: &[&str]) -> usize {
+    let mut i = 0;
+    while let Some(w) = words.get(i).filter(|w| w.starts_with('-')) {
+        i += if ["-s", "-k", "--signal", "--kill-after"].contains(w) {
+            2
+        } else {
+            1
+        };
+    }
+    i + 1
+}
+
+/// Words up to a redirection, a backtick or a closing `)` (kept, unwrapped).
+fn argv_until_stop(words: &[&str]) -> Vec<String> {
+    let mut argv = Vec::new();
+    for w in words {
+        if w.contains(['>', '<', '`']) || w.starts_with(')') {
+            break;
+        }
+        argv.push(w.trim_end_matches(')').to_string());
+        if w.ends_with(')') {
+            break;
+        }
+    }
+    argv
+}
+
+/// `(resource, argv after "forjar")` for every forjar call anywhere in a task
+/// `command` or `completion_check`, chains, fallbacks and `$(...)` anywhere in
+/// a segment included. A fallback after `||` hides a call forjar rejects: the
+/// recipe still converges, but only on the simulated branch (recipe 98:
+/// `forjar recipe sign`, `forjar registry publish`). The existing parse test
+/// skips chains.
+fn forjar_calls(doc: &Value) -> Vec<(String, Vec<String>)> {
+    let Some(res) = doc.get("resources").and_then(Value::as_mapping) else {
+        return Vec::new();
+    };
+    let params = doc.get("params").cloned().unwrap_or(Value::Null);
+    let mut out = Vec::new();
+    for (k, r) in res {
+        let (Some(name), Some("task")) = (k.as_str(), r.get("type").and_then(Value::as_str)) else {
+            continue;
+        };
+        for field in ["command", "completion_check"] {
+            let Some(cmd) = r.get(field).and_then(Value::as_str) else {
+                continue;
+            };
+            let cmd = substitute(&cmd.replace("\\\n", " ").replace("$(", "\n"), &params);
+            let calls = cmd.split(['\n', '|', ';', '&']).filter_map(forjar_argv);
+            out.extend(calls.map(|argv| (name.to_string(), argv)));
+        }
+    }
+    out
+}
+
+#[test]
+fn forjar_call_extraction_sees_chains_and_wrappers() -> Result<(), String> {
+    let doc: Value = serde_yaml_ng::from_str(
+        "params:\n  d: /r\nresources:\n  a:\n    type: task\n    command: |\n      forjar recipe sign -f {{params.d}}/x 2>/dev/null || \\\n        b3sum x > y\n      echo forjar done && forjar digest --verify x\n      V=$(forjar lock bogus -f x)\n      W=$( forjar status -f x)\n      sudo env A=1 forjar show -f x\n      { forjar graph -f x; }\n      /usr/local/bin/forjar lint -f x\n      echo got $(forjar tree -f x)\n      timeout 5 forjar drift -f x\n      timeout -s KILL -k 2 5 forjar plan -f x\n      if forjar validate -f x; then echo ok; fi\n    completion_check: \"forjar digest --verify y\"\n  b:\n    type: file\n    command: \"forjar nope\"\n",
+    )
+    .map_err(|e| e.to_string())?;
+    let got = forjar_calls(&doc);
+    let want: Vec<(String, Vec<String>)> = [
+        vec!["recipe", "sign", "-f", "/r/x"],
+        vec!["digest", "--verify", "x"],
+        vec!["lock", "bogus", "-f", "x"],
+        vec!["status", "-f", "x"],
+        vec!["show", "-f", "x"],
+        vec!["graph", "-f", "x"],
+        vec!["lint", "-f", "x"],
+        vec!["tree", "-f", "x"],
+        vec!["drift", "-f", "x"],
+        vec!["plan", "-f", "x"],
+        vec!["validate", "-f", "x"],
+        vec!["digest", "--verify", "y"],
+    ]
+    .into_iter()
+    .map(|v| ("a".to_string(), v.into_iter().map(String::from).collect()))
+    .collect();
+    if got == want {
+        Ok(())
+    } else {
+        Err(format!("got {got:#?}"))
+    }
+}
+
+#[test]
+#[ignore = "needs the forjar binary: run by the validate-recipes CI job"]
+fn every_recipe_forjar_call_parses_chains_included() -> Result<(), String> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../recipes");
+    let mut bad = Vec::new();
+    let mut checked = 0;
+    for e in fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))? {
+        let p = e.map_err(|e| e.to_string())?.path();
+        if p.extension().and_then(|x| x.to_str()) != Some("yaml") {
+            continue;
+        }
+        let text = fs::read_to_string(&p).map_err(|e| e.to_string())?;
+        let doc: Value =
+            serde_yaml_ng::from_str(&text).map_err(|e| format!("{}: {e}", p.display()))?;
+        for (name, argv) in forjar_calls(&doc) {
+            checked += 1;
+            let out = Command::new("forjar")
+                .args(&argv)
+                .arg("--help")
+                .output()
+                .map_err(|e| format!("forjar not runnable (CI installs it): {e}"))?;
+            if !out.status.success() {
+                let err = String::from_utf8_lossy(&out.stderr);
+                let first = err.lines().find(|l| l.contains("error")).unwrap_or("");
+                bad.push(format!(
+                    "{}: {name}: forjar {} : {first}",
+                    p.display(),
+                    argv.join(" ")
+                ));
+            }
+        }
+    }
+    if checked < 30 {
+        return Err(format!("checked only {checked} forjar calls"));
+    }
+    if bad.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("{} forjar calls do not parse: {bad:#?}", bad.len()))
+    }
+}

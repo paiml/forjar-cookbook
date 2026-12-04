@@ -118,20 +118,19 @@ resources:
     tags: [oci, image, build]
     resource_group: image-assembly
 
-  registry-push:
+  push-plan:
     type: task
     machine: builder
     command: |
-      echo "Pushing {{params.image_name}}:{{params.image_version}} to {{params.registry_url}}"
-      forjar image push \
-        -f /opt/oci-build/image-build-plan.yaml \
-        --registry {{params.registry_url}} \
-        --tag {{params.image_version}} 2>/dev/null || \
-        echo "Registry push simulated (registry not available in test)"
+      # forjar has no `image push` (`forjar image` builds autoinstall ISOs).
+      # The real push is `forjar build --resource oci-image --push`, which
+      # needs a reachable registry; the qualify container has none, so this
+      # task writes the push it would make to push-plan.txt; nothing is pushed.
+      echo "NOT PUSHED: {{params.image_name}}:{{params.image_version}} -> {{params.registry_url}} (run: forjar build --resource oci-image --push)" > /opt/oci-build/push-plan.txt
     working_dir: /opt/oci-build
-    completion_check: "test -f /opt/oci-build/image-build-plan.yaml"
+    completion_check: "test -f /opt/oci-build/push-plan.txt"
     depends_on: [oci-image]
-    tags: [oci, registry, push]
+    tags: [oci, registry, push-plan]
     resource_group: registry
 
   verify-script:
@@ -148,7 +147,7 @@ resources:
       for F in image-build-plan.yaml layers/app/usr/local/bin/demo-app layers/config/etc/demo-app/config.yaml; do
         [ -f "/opt/oci-build/$F" ] && echo "  OK: $F" || echo "  MISSING: $F"
       done
-    depends_on: [registry-push]
+    depends_on: [push-plan]
     tags: [oci, verify]
     resource_group: registry
 

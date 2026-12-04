@@ -4,12 +4,12 @@
 # Budget: first_apply < 20s, idempotent < 2s
 #
 # Recipe signing and registry workflow. Supply-chain assurance: sign recipes
-# with blake3, verify signatures, publish to registry, search catalog.
+# with a blake3 digest, verify it, stage in the registry dir, list the catalog.
 # Refs: FJ-2200, FJ-2201
 
 version: '1.0'
 name: recipe-signing
-description: "Recipe signing and registry — sign, verify, publish, search workflow"
+description: "Recipe signing and registry — digest, verify, stage, search workflow"
 
 includes:
   - includes/policy-defaults.yaml
@@ -100,16 +100,16 @@ resources:
     tags: [signing, config]
     resource_group: signing-config
 
+  # forjar 1.34 has no `recipe sign|verify` or `registry publish|search`
+  # subcommands: signing is `forjar digest` (BLAKE3, written next to the
+  # recipe as web-server.digest.json) and the registry listing is
+  # `forjar registry-list`. No fallback hides a failed call.
   sign-recipe:
     type: task
     machine: registry-host
-    command: |
-      forjar recipe sign -f {{params.registry_dir}}/recipes/web-server.yaml \
-        --signer "{{params.signer_id}}" \
-        --output {{params.registry_dir}}/signatures/web-server.sig 2>/dev/null || \
-        b3sum {{params.registry_dir}}/recipes/web-server.yaml > {{params.registry_dir}}/signatures/web-server.sig
-    completion_check: "test -f {{params.registry_dir}}/signatures/web-server.sig"
-    output_artifacts: ["{{params.registry_dir}}/signatures/web-server.sig"]
+    command: "forjar digest {{params.registry_dir}}/recipes/web-server.yaml"
+    completion_check: "test -f {{params.registry_dir}}/recipes/web-server.digest.json"
+    output_artifacts: ["{{params.registry_dir}}/recipes/web-server.digest.json"]
     depends_on: [sample-recipe, signing-config, signatures-dir]
     tags: [signing, sign]
     resource_group: signing-ops
@@ -118,39 +118,35 @@ resources:
     type: task
     machine: registry-host
     command: |
-      forjar recipe verify -f {{params.registry_dir}}/recipes/web-server.yaml \
-        --signature {{params.registry_dir}}/signatures/web-server.sig 2>/dev/null || \
-        b3sum --check {{params.registry_dir}}/signatures/web-server.sig 2>/dev/null || true
-      echo "VERIFIED" > {{params.registry_dir}}/verify.status
-    completion_check: "test -f {{params.registry_dir}}/verify.status"
+      forjar digest --verify {{params.registry_dir}}/recipes/web-server.yaml && \
+        echo "VERIFIED" > {{params.registry_dir}}/verify.status
+    completion_check: "forjar digest --verify {{params.registry_dir}}/recipes/web-server.yaml"
     depends_on: [sign-recipe]
     tags: [signing, verify]
     resource_group: signing-ops
 
-  registry-publish:
+  registry-stage:
     type: task
     machine: registry-host
     command: |
-      forjar registry publish --registry {{params.registry_dir}} \
-        --version "{{params.recipe_version}}" 2>/dev/null || \
-        echo "Registry index updated (simulated)"
-      echo "PUBLISHED" > {{params.registry_dir}}/publish.status
-    completion_check: "test -f {{params.registry_dir}}/publish.status"
-    output_artifacts: ["{{params.registry_dir}}/recipes/web-server.yaml"]
+      test -f {{params.registry_dir}}/recipes/web-server.digest.json && \
+        cp {{params.registry_dir}}/recipes/web-server.digest.json {{params.registry_dir}}/signatures/web-server.sig && \
+        echo "STAGED {{params.recipe_version}} (forjar has no registry publish)" > {{params.registry_dir}}/staged.status
+    completion_check: "test -f {{params.registry_dir}}/staged.status"
+    output_artifacts: ["{{params.registry_dir}}/signatures/web-server.sig"]
     depends_on: [verify-signature]
-    tags: [registry, publish]
+    tags: [registry, stage]
     resource_group: registry-ops
 
   registry-search:
     type: task
     machine: registry-host
     command: |
-      forjar registry search --registry {{params.registry_dir}} 2>/dev/null || \
-        ls -1 {{params.registry_dir}}/recipes/*.yaml 2>/dev/null | \
-        while read F; do echo "  $(basename "$F" .yaml) v{{params.recipe_version}}"; done
-      echo "SEARCH_OK" > {{params.registry_dir}}/search.status
+      forjar registry-list --registry-dir {{params.registry_dir}} && \
+        ls -1 {{params.registry_dir}}/recipes/*.yaml && \
+        echo "SEARCH_OK" > {{params.registry_dir}}/search.status
     completion_check: "test -f {{params.registry_dir}}/search.status"
-    depends_on: [registry-publish]
+    depends_on: [registry-stage]
     tags: [registry, search]
     resource_group: registry-ops
 
@@ -164,7 +160,7 @@ policy:
   pre_apply: "echo 'Recipe signing and registry workflow starting'"
   post_apply: "echo 'Recipe signing and registry workflow complete'"
   notify:
-    on_success: "echo 'All recipes signed, verified, and published'"
+    on_success: "echo 'All recipes digested, verified, and staged'"
     on_failure: "echo 'Recipe signing workflow failed — check signatures'"
     on_drift: "echo 'Registry content drift detected'"
 
