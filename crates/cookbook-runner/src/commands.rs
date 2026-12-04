@@ -114,3 +114,16 @@ pub fn score_after_qualify(file: &Path, result: &QualifyResult) -> Option<(Strin
 
 #[cfg(test)]
 mod tests;
+
+/// Run the ssh-only subcommand: `Ok` naming the hosts when every machine in
+/// the recipe is a remote SSH host the qualify container cannot reach.
+///
+/// # Errors
+///
+/// Returns error if the file cannot be read or any machine is local.
+pub fn run_ssh_only(file: &Path) -> Result<String, String> {
+    let yaml = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    cookbook_qualify::ssh_only_targets(&yaml)
+        .map(|hosts| format!("ssh-only: {}", hosts.join(" ")))
+        .ok_or_else(|| format!("{}: has a machine the container can run", file.display()))
+}

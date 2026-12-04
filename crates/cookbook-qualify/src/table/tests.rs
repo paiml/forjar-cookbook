@@ -419,3 +419,45 @@ fn docker_resource_recipes_are_not_qualified_without_a_daemon() -> Result<(), St
     );
     Ok(())
 }
+
+/// Qualify on Runner skips a recipe whose machines are all remote SSH hosts (recipe 78:
+/// `jetson.local`): it only validates there. Such a recipe may not stand `qualified` in the
+/// ledger until a run that reaches its hosts qualifies it (neon ruling 20261204T175807Z).
+#[test]
+fn ssh_only_recipes_are_not_qualified_without_their_hosts() -> Result<(), String> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let csv = std::fs::read_to_string(root.join("docs/certifications/recipes.csv"))
+        .map_err(|e| format!("ledger: {e}"))?;
+    let rows = parse_csv(&csv)?;
+    let mut skipped = Vec::new();
+    for e in std::fs::read_dir(root.join("recipes")).map_err(|e| format!("recipes dir: {e}"))? {
+        let p = e.map_err(|e| format!("entry: {e}"))?.path();
+        let Some(stem) = p.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let text = std::fs::read_to_string(&p).unwrap_or_default();
+        if p.extension().and_then(|s| s.to_str()) != Some("yaml")
+            || crate::ssh_only_targets(&text).is_none()
+        {
+            continue;
+        }
+        let num: u32 = stem
+            .split('-')
+            .next()
+            .and_then(|n| n.parse().ok())
+            .ok_or_else(|| format!("{stem}: no recipe number"))?;
+        let row = rows.iter().find(|r| r.recipe_num == num);
+        let row = row.ok_or_else(|| format!("{stem}: no ledger row"))?;
+        assert_ne!(
+            row.status,
+            crate::qualify::RecipeStatus::Qualified,
+            "{stem}: every machine is a remote SSH host the qualify container cannot reach"
+        );
+        skipped.push(num);
+    }
+    assert!(
+        skipped.contains(&78),
+        "recipe 78 (jetson.local) not detected: the scan is vacuous ({skipped:?})"
+    );
+    Ok(())
+}

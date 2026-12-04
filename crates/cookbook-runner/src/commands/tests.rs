@@ -312,3 +312,26 @@ fn run_qualify_all_steps_pass() {
         "score section missing from report: {report}"
     );
 }
+
+#[test]
+fn ssh_only_names_the_hosts_of_an_all_remote_recipe() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let remote = dir.path().join("remote.yaml");
+    std::fs::write(
+        &remote,
+        "machines:\n  j:\n    hostname: j\n    addr: jetson.local\n",
+    )
+    .expect("write");
+    assert_eq!(
+        run_ssh_only(&remote),
+        Ok("ssh-only: jetson.local".to_string())
+    );
+    let local = dir.path().join("local.yaml");
+    std::fs::write(
+        &local,
+        "machines:\n  t:\n    hostname: t\n    addr: container\n",
+    )
+    .expect("write");
+    assert!(run_ssh_only(&local).is_err());
+    assert!(run_ssh_only(&dir.path().join("missing.yaml")).is_err());
+}

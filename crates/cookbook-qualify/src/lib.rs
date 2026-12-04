@@ -8,6 +8,7 @@ mod qualify;
 pub mod score;
 mod sync;
 mod table;
+mod targets;
 
 pub use qualify::{IdempotencyClass, RecipeQualification, RecipeStatus};
 pub use score::{
@@ -17,3 +18,4 @@ pub use sync::{find_project_root, run_readme_sync, sync_readme};
 pub use table::{
     END_MARKER, START_MARKER, generate_summary, generate_table, parse_csv, update_readme, write_csv,
 };
+pub use targets::ssh_only_targets;
