@@ -61,10 +61,7 @@ resources:
     content: |
       version: "1.0"
       name: base-infra
-      machines:
-        web:
-          hostname: web
-          addr: 10.0.0.1
+      machines:  # web is the overlay's: a machine in both inputs is a merge collision
         db:
           hostname: db
           addr: 10.0.0.2
