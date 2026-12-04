@@ -124,21 +124,21 @@ resources:
   stack-graph:
     type: task
     machine: target
-    command: "forjar stack-graph {{params.db_config}} {{params.app_config}} --json"
+    command: "forjar stack-graph -f {{params.db_config}} -f {{params.app_config}} --json"
     depends_on: [db-config, app-config]
 
   # Preservation check — verify no destructive changes
   preservation:
     type: task
     machine: target
-    command: "forjar preservation -f {{params.db_config}} -s {{params.state_dir}} --json"
+    command: "forjar preservation -f {{params.db_config}} --json"
     depends_on: [db-config, state-dir]
 
   # List state generations (for rollback audit)
   list-generations:
     type: task
     machine: target
-    command: "forjar generation list -s {{params.state_dir}} --json"
+    command: "forjar generation list --state-dir {{params.state_dir}} --json"
     depends_on: [state-dir]
 
   # Show registry of available recipes
