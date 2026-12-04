@@ -40,6 +40,7 @@ pub fn collect_yaml_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
 
 /// Parse the budget from a recipe's header comment, e.g. `# Budget: first_apply < 60s`.
 /// Scans the first 10 lines; returns the budget in milliseconds, or 0 if absent.
+#[must_use]
 pub fn parse_budget_from_yaml(yaml: &str) -> u64 {
     yaml.lines()
         .take(10)
