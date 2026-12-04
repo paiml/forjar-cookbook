@@ -41,9 +41,7 @@ resources:
     type: file
     machine: target
     path: "{{params.state_dir}}"
-    content: ""
-    completion_check: "test -d {{params.state_dir}}"
-    pre_apply: "mkdir -p {{params.state_dir}}"
+    state: directory
 
   # Create synthetic event log for testing
   event-log:
