@@ -8,6 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use cookbook_examples::parse_budget_from_yaml;
 use cookbook_qualify::{
     ForjarScore, RecipeQualification, RecipeStatus, RuntimeData, SCORE_VERSION, ScoringInput,
 };
@@ -155,31 +156,6 @@ fn runtime_from_csv(recipe: &RecipeQualification) -> Option<RuntimeData> {
     })
 }
 
-/// Parse budget from YAML header comment like `# Budget: first_apply < 60s`.
-/// Returns budget in milliseconds, or 0 if not found.
-fn parse_budget_from_yaml(yaml: &str) -> u64 {
-    for line in yaml.lines().take(10) {
-        let trimmed = line.trim();
-        if trimmed.starts_with("# Budget:") {
-            // Extract "first_apply < 60s" — find the number right after "<"
-            if let Some(idx) = trimmed.find("first_apply") {
-                let rest = &trimmed[idx..];
-                if let Some(lt_idx) = rest.find('<') {
-                    // Get text after "<", trim, take first token
-                    let after_lt = rest[lt_idx + 1..].trim();
-                    let token = after_lt.split([',', ' ']).next().unwrap_or("");
-                    if let Some(num_str) = token.strip_suffix('s') {
-                        if let Ok(secs) = num_str.parse::<u64>() {
-                            return secs * 1000;
-                        }
-                    }
-                }
-            }
-        }
-    }
-    0
-}
-
 /// Find a recipe file by number prefix in the recipes directory.
 fn find_recipe_file(dir: &Path, prefix: &str) -> Option<PathBuf> {
     let Ok(entries) = std::fs::read_dir(dir) else {
@@ -187,12 +163,11 @@ fn find_recipe_file(dir: &Path, prefix: &str) -> Option<PathBuf> {
     };
     for entry in entries.flatten() {
         let path = entry.path();
-        if path.extension().is_some_and(|ext| ext == "yaml") {
-            if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-                if name.starts_with(prefix) {
-                    return Some(path);
-                }
-            }
+        if path.extension().is_some_and(|ext| ext == "yaml")
+            && let Some(name) = path.file_name().and_then(|n| n.to_str())
+            && name.starts_with(prefix)
+        {
+            return Some(path);
         }
     }
     None

@@ -38,6 +38,47 @@ pub fn collect_yaml_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(files)
 }
 
+/// Parse the budget from a recipe's header comment, e.g. `# Budget: first_apply < 60s`.
+/// Scans the first 10 lines; returns the budget in milliseconds, or 0 if absent.
+#[must_use]
+pub fn parse_budget_from_yaml(yaml: &str) -> u64 {
+    yaml.lines()
+        .take(10)
+        .find_map(|line| parse_budget_line(line.trim()))
+        .unwrap_or(0)
+}
+
+/// One trimmed header line → budget in ms, or `None` if it is not a budget line.
+/// The number is read from the text after the first `<`.
+fn parse_budget_line(trimmed: &str) -> Option<u64> {
+    if !trimmed.starts_with("# Budget:") {
+        return None;
+    }
+    let rest = &trimmed[trimmed.find("first_apply")?..];
+    let after_lt = rest[rest.find('<')? + 1..].trim();
+    let token = after_lt.split([',', ' ']).next().unwrap_or("");
+    let secs = token.strip_suffix('s')?.parse::<u64>().ok()?;
+    Some(secs * 1000)
+}
+
+#[cfg(test)]
+mod budget_tests {
+    use super::parse_budget_from_yaml;
+
+    #[test]
+    fn budget_read_from_header_line() {
+        let yaml = "name: x\n# Budget: first_apply < 60s\n";
+        assert_eq!(parse_budget_from_yaml(yaml), 60_000);
+    }
+
+    #[test]
+    fn budget_absent_or_malformed_is_zero() {
+        assert_eq!(parse_budget_from_yaml("name: x\n"), 0);
+        assert_eq!(parse_budget_from_yaml("# Budget: first_apply < 60ms\n"), 0);
+        assert_eq!(parse_budget_from_yaml("# Budget: total < 60s\n"), 0);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
