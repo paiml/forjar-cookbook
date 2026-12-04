@@ -90,7 +90,7 @@ qualify-all: test-image
 
 # Build the image container-transport recipes run in (image: forjar-test-target)
 test-image:
-	docker build -q -t forjar-test-target -f docker/Dockerfile.test-target docker
+	docker build -t forjar-test-target -f docker/Dockerfile.test-target docker
 
 # Build mdBook
 book:

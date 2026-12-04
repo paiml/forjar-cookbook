@@ -9,6 +9,10 @@
 
 FROM ubuntu:22.04
 
+# One lost apt or curl fetch failed a whole qualify run (47364199662, apt exit 100)
+# that a re-run did not repeat: every fetch in the build retries before it fails.
+RUN printf 'Acquire::Retries "5";\n' > /etc/apt/apt.conf.d/80-retries
+
 RUN apt-get update -qq && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
         bash \
@@ -27,7 +31,7 @@ RUN apt-get update -qq && \
 # Docker CLI (for stacks with type: docker resources, e.g., observability).
 # Only the CLI is needed — the daemon runs on the host via socket mount.
 RUN install -m 0755 -d /etc/apt/keyrings && \
-    curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc && \
+    curl -fsSL --retry 5 --retry-connrefused https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc && \
     echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu jammy stable" \
       > /etc/apt/sources.list.d/docker.list && \
     apt-get update -qq && \
