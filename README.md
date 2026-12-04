@@ -64,12 +64,12 @@ make update-qualifications
 ## Qualification Dashboard
 
 <!-- QUALIFICATION_TABLE_START -->
-**Qualification Summary** (updated: 2026-12-04 14:08 UTC)
+**Qualification Summary** (updated: 2026-12-04 14:18 UTC)
 
 | Status | Count |
 |--------|-------|
-| Qualified | 55 |
-| Blocked   | 7 |
+| Qualified | 50 |
+| Blocked   | 12 |
 | Pending   | 36 |
 
 **Grade Distribution**
@@ -85,14 +85,14 @@ make update-qualifications
 | # | Recipe | Category | Status | Grade | Tier | Idempotent | Time (1st) | Time (2nd) | Score | Blocker |
 |---|--------|----------|--------|-------|------|------------|------------|------------|-------|---------|
 | 1 | developer-workstation | infra | ![qualified](https://img.shields.io/badge/QUALIFIED-brightgreen) | ![B](https://img.shields.io/badge/B-blue) | 2+3 | Strong | 7.6s | 408ms | 88 | — |
-| 2 | web-server | infra | ![qualified](https://img.shields.io/badge/QUALIFIED-brightgreen) | ![B](https://img.shields.io/badge/B-blue) | 2+3 | Strong | 11.5s | 971ms | 88 | — |
-| 3 | postgresql-database | infra | ![qualified](https://img.shields.io/badge/QUALIFIED-brightgreen) | ![B](https://img.shields.io/badge/B-blue) | 2+3 | Strong | 17.6s | 364ms | 88 | — |
+| 2 | web-server | infra | ![blocked](https://img.shields.io/badge/BLOCKED-red) | ![B](https://img.shields.io/badge/B-blue) | 2+3 | Strong | — | — | 88 | GH-53: Qualify target lacks a needed capability (NET_ADMIN etc.); forjar cap_add not yet released |
+| 3 | postgresql-database | infra | ![blocked](https://img.shields.io/badge/BLOCKED-red) | ![B](https://img.shields.io/badge/B-blue) | 2+3 | Strong | — | — | 88 | GH-53: Qualify target lacks a needed capability (NET_ADMIN etc.); forjar cap_add not yet released |
 | 4 | monitoring-stack | infra | ![blocked](https://img.shields.io/badge/BLOCKED-red) | ![B](https://img.shields.io/badge/B-blue) | 2+3 | Weak | — | — | 87 | GH-41: No docker daemon in the qualify target (type: docker) |
 | 5 | redis-cache | infra | ![blocked](https://img.shields.io/badge/BLOCKED-red) | ![B](https://img.shields.io/badge/B-blue) | 2+3 | Weak | — | — | 87 | GH-41: No docker daemon in the qualify target (type: docker) |
-| 6 | ci-runner | infra | ![qualified](https://img.shields.io/badge/QUALIFIED-brightgreen) | ![B](https://img.shields.io/badge/B-blue) | 3 | Strong | 8.1s | 363ms | 88 | — |
+| 6 | ci-runner | infra | ![blocked](https://img.shields.io/badge/BLOCKED-red) | ![B](https://img.shields.io/badge/B-blue) | 3 | Strong | — | — | 88 | GH-53: Qualify target lacks a needed capability (NET_ADMIN etc.); forjar cap_add not yet released |
 | 7 | rocm-gpu | gpu | ![blocked](https://img.shields.io/badge/BLOCKED-red) | ![C](https://img.shields.io/badge/C-yellow) | 3 | Strong | — | — | 36 | FJ-1126: ROCm userspace not installed |
 | 8 | nvidia-gpu | gpu | ![blocked](https://img.shields.io/badge/BLOCKED-red) | ![C](https://img.shields.io/badge/C-yellow) | 3 | Strong | — | — | 37 | FJ-1127: No NVIDIA hardware |
-| 9 | secure-baseline | infra | ![qualified](https://img.shields.io/badge/QUALIFIED-brightgreen) | ![B](https://img.shields.io/badge/B-blue) | 2+3 | Strong | 36.8s | 355ms | 87 | — |
+| 9 | secure-baseline | infra | ![blocked](https://img.shields.io/badge/BLOCKED-red) | ![B](https://img.shields.io/badge/B-blue) | 2+3 | Strong | — | — | 87 | GH-53: Qualify target lacks a needed capability (NET_ADMIN etc.); forjar cap_add not yet released |
 | 10 | nfs-file-server | infra | ![blocked](https://img.shields.io/badge/BLOCKED-red) | ![B](https://img.shields.io/badge/B-blue) | 3 | Strong | — | — | 41 | FJ-1128: NFS kernel modules not loaded |
 | 11 | dev-shell | nix | ![qualified](https://img.shields.io/badge/QUALIFIED-brightgreen) | ![B](https://img.shields.io/badge/B-blue) | 1+2 | Strong | 714ms | 22ms | 88 | — |
 | 12 | toolchain-pin | nix | ![qualified](https://img.shields.io/badge/QUALIFIED-brightgreen) | ![B](https://img.shields.io/badge/B-blue) | 1+2 | Strong | 980ms | 21ms | 89 | — |
@@ -131,7 +131,7 @@ make update-qualifications
 | 45 | custom-systemd-units | linux | ![qualified](https://img.shields.io/badge/QUALIFIED-brightgreen) | ![B](https://img.shields.io/badge/B-blue) | 2+3 | Strong | 970ms | 20ms | 89 | — |
 | 46 | resource-limits | linux | ![qualified](https://img.shields.io/badge/QUALIFIED-brightgreen) | ![B](https://img.shields.io/badge/B-blue) | 2+3 | Strong | 758ms | 22ms | 89 | — |
 | 47 | automated-patching | linux | ![qualified](https://img.shields.io/badge/QUALIFIED-brightgreen) | ![B](https://img.shields.io/badge/B-blue) | 2+3 | Strong | 988ms | 21ms | 88 | — |
-| 48 | hostname-locale-dns | linux | ![qualified](https://img.shields.io/badge/QUALIFIED-brightgreen) | ![B](https://img.shields.io/badge/B-blue) | 2+3 | Strong | 1.0s | 19ms | 89 | — |
+| 48 | hostname-locale-dns | linux | ![blocked](https://img.shields.io/badge/BLOCKED-red) | ![B](https://img.shields.io/badge/B-blue) | 2+3 | Strong | — | — | 89 | GH-53: Qualify target lacks a needed capability (NET_ADMIN etc.); forjar cap_add not yet released |
 | 49 | swap-memory | linux | ![qualified](https://img.shields.io/badge/QUALIFIED-brightgreen) | ![B](https://img.shields.io/badge/B-blue) | 3 | Weak | 711ms | 22ms | 87 | — |
 | 50 | failure-partial-apply | failure | ![qualified](https://img.shields.io/badge/QUALIFIED-brightgreen) | ![B](https://img.shields.io/badge/B-blue) | 2+3 | Strong | 788ms | 23ms | 88 | — |
 | 51 | failure-state-recovery | failure | ![qualified](https://img.shields.io/badge/QUALIFIED-brightgreen) | ![B](https://img.shields.io/badge/B-blue) | 2+3 | Strong | 936ms | 24ms | 88 | — |
