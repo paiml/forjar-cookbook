@@ -19,6 +19,7 @@ includes:
 params:
   config_path: /etc/forjar/imported.yaml
   state_dir: /var/lib/forjar/state
+  local_config: /etc/forjar/local-apply.yaml
   signing_key: /etc/forjar/keys/signing.key
 
 machines:
@@ -132,10 +133,38 @@ resources:
     completion_check: "forjar lock-verify-sig --state-dir {{params.state_dir}} --key file:{{params.signing_key}}"
     depends_on: [sample-config, state-dir, signing-key]
 
+  # A one-resource config for this host, applied into the recipe's state dir
+  # so `reconstruct` has an event log to replay. The recipe's own apply
+  # records its events in the runner's state dir, not in params.state_dir.
+  local-config:
+    type: file
+    machine: target
+    path: "{{params.local_config}}"
+    content: |
+      version: "1.0"
+      name: brownfield-local
+      machines:
+        target:
+          hostname: target
+          addr: 127.0.0.1
+      resources:
+        import-marker:
+          type: file
+          machine: target
+          path: /var/lib/forjar/brownfield-import.marker
+          content: "managed by forjar\n"
+
+  record-events:
+    type: task
+    machine: target
+    command: "forjar apply -f {{params.local_config}} --state-dir {{params.state_dir}} --yes"
+    completion_check: "test -s {{params.state_dir}}/target/events.jsonl"
+    depends_on: [local-config, state-dir]
+
   # State reconstruction — rebuild state from event log
   reconstruct:
     type: task
     machine: target
     command: "forjar state-reconstruct -m target --at 2099-01-01T00:00:00Z --state-dir {{params.state_dir}} --json"
     completion_check: "forjar state-reconstruct -m target --at 2099-01-01T00:00:00Z --state-dir {{params.state_dir}} --json"
-    depends_on: [state-dir]
+    depends_on: [record-events]
