@@ -60,7 +60,6 @@ resources:
     machine: hub
     provider: apt
     packages: [wireguard, wireguard-tools]
-    version: "latest"
     tags: [vpn, packages]
     resource_group: wireguard
 
@@ -69,7 +68,6 @@ resources:
     machine: spoke
     provider: apt
     packages: [wireguard, wireguard-tools]
-    version: "latest"
     tags: [vpn, packages]
     resource_group: wireguard
 

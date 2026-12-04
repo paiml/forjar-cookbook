@@ -55,7 +55,6 @@ resources:
     machine: lb-primary
     provider: apt
     packages: [haproxy]
-    version: "latest"
     tags: [loadbalancer, haproxy]
     resource_group: haproxy
 
@@ -64,7 +63,6 @@ resources:
     machine: lb-standby
     provider: apt
     packages: [haproxy]
-    version: "latest"
     tags: [loadbalancer, haproxy]
     resource_group: haproxy
 
@@ -73,7 +71,6 @@ resources:
     machine: lb-primary
     provider: apt
     packages: [keepalived]
-    version: "latest"
     tags: [loadbalancer, keepalived]
     resource_group: keepalived
 
@@ -82,7 +79,6 @@ resources:
     machine: lb-standby
     provider: apt
     packages: [keepalived]
-    version: "latest"
     tags: [loadbalancer, keepalived]
     resource_group: keepalived
 

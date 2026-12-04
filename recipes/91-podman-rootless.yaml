@@ -41,7 +41,6 @@ resources:
     machine: container-host
     provider: apt
     packages: [podman, slirp4netns, fuse-overlayfs, uidmap]
-    version: "latest"
     tags: [container, podman]
     resource_group: podman
 
