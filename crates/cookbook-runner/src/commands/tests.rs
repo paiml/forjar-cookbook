@@ -292,6 +292,7 @@ fn write_fake_forjar(dir: &Path) -> std::path::PathBuf {
     std::fs::write(&bin, FAKE_FORJAR).expect("write fake forjar");
     std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755))
         .expect("chmod fake forjar");
+    crate::test_support::wait_until_executable(&bin);
     bin
 }
 

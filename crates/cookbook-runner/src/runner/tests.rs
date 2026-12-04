@@ -1,6 +1,8 @@
 //! Tests for recipe runner.
 
 use super::*;
+#[cfg(unix)]
+use crate::test_support::wait_until_executable;
 
 #[test]
 fn run_outcome_defaults() {
@@ -249,38 +251,6 @@ fn write_test_script(succeed_on: &[&str]) -> (tempfile::TempDir, std::path::Path
         wait_until_executable(&script_path);
     }
     (dir, script_path)
-}
-
-/// Block until `path` can be exec'd without ETXTBSY (GH-26).
-///
-/// fsync does not prevent "Text file busy". While the write fd above was
-/// open, a test on another thread may have forked; its child inherits that
-/// fd until it execs, and the kernel refuses to exec an inode that any
-/// process holds open for writing. Our own fd is closed by now, so no NEW
-/// holder can appear: once one exec gets past ETXTBSY, every later exec
-/// does too. Probe until that happens, so the runner under test never
-/// sees the race.
-#[cfg(unix)]
-#[allow(clippy::expect_used, clippy::panic)]
-fn wait_until_executable(path: &std::path::Path) {
-    const ETXTBSY: i32 = 26;
-    for _ in 0..500 {
-        match std::process::Command::new(path)
-            .arg("__probe__")
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status()
-        {
-            Err(e) if e.raw_os_error() == Some(ETXTBSY) => {
-                std::thread::sleep(std::time::Duration::from_millis(2));
-            }
-            other => {
-                other.expect("probe exec of fake forjar");
-                return;
-            }
-        }
-    }
-    panic!("{} stayed ETXTBSY for 1s", path.display());
 }
 
 /// GH-26 fixture: a writer that outlives our own close (the inherited fd of a

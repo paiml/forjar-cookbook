@@ -6,6 +6,8 @@
 mod commands;
 mod report;
 mod runner;
+#[cfg(test)]
+mod test_support;
 
 pub use commands::{
     grade_passes_threshold, run_qualify, run_validate, score_after_qualify, score_recipe_file,

@@ -246,8 +246,31 @@ fn scratch(case: &str) -> PathBuf {
 
 fn write_exec(path: &Path, body: &str) {
     use std::os::unix::fs::PermissionsExt;
+    // The ETXTBSY probe runs the script once; it must leave no trace (curl.log).
+    let (shebang, rest) = body.split_once('\n').expect("script has a shebang line");
+    let body = format!("{shebang}\n[ \"$1\" = __probe__ ] && exit 0\n{rest}");
     std::fs::write(path, body).expect("write");
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    wait_until_executable(path);
+}
+
+/// Block until `path` can be exec'd without ETXTBSY (GH-26): a sibling test's
+/// forked child may still hold the write fd inherited from `write_exec`.
+#[allow(clippy::panic)]
+fn wait_until_executable(path: &Path) {
+    const ETXTBSY: i32 = 26;
+    for _ in 0..500 {
+        match Command::new(path).arg("__probe__").status() {
+            Err(e) if e.raw_os_error() == Some(ETXTBSY) => {
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+            other => {
+                other.expect("probe exec of test script");
+                return;
+            }
+        }
+    }
+    panic!("{} stayed ETXTBSY for 1s", path.display());
 }
 
 fn sha256(path: &Path) -> String {
