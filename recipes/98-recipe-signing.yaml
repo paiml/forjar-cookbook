@@ -120,7 +120,7 @@ resources:
     command: |
       forjar digest --verify {{params.registry_dir}}/recipes/web-server.yaml && \
         echo "VERIFIED" > {{params.registry_dir}}/verify.status
-    completion_check: "test -f {{params.registry_dir}}/verify.status"
+    completion_check: "forjar digest --verify {{params.registry_dir}}/recipes/web-server.yaml"
     depends_on: [sign-recipe]
     tags: [signing, verify]
     resource_group: signing-ops
