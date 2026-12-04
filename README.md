@@ -64,12 +64,12 @@ make update-qualifications
 ## Qualification Dashboard
 
 <!-- QUALIFICATION_TABLE_START -->
-**Qualification Summary** (updated: 2026-12-03 06:57 UTC)
+**Qualification Summary** (updated: 2026-12-04 14:08 UTC)
 
 | Status | Count |
 |--------|-------|
-| Qualified | 57 |
-| Blocked   | 5 |
+| Qualified | 55 |
+| Blocked   | 7 |
 | Pending   | 36 |
 
 **Grade Distribution**
@@ -87,8 +87,8 @@ make update-qualifications
 | 1 | developer-workstation | infra | ![qualified](https://img.shields.io/badge/QUALIFIED-brightgreen) | ![B](https://img.shields.io/badge/B-blue) | 2+3 | Strong | 7.6s | 408ms | 88 | — |
 | 2 | web-server | infra | ![qualified](https://img.shields.io/badge/QUALIFIED-brightgreen) | ![B](https://img.shields.io/badge/B-blue) | 2+3 | Strong | 11.5s | 971ms | 88 | — |
 | 3 | postgresql-database | infra | ![qualified](https://img.shields.io/badge/QUALIFIED-brightgreen) | ![B](https://img.shields.io/badge/B-blue) | 2+3 | Strong | 17.6s | 364ms | 88 | — |
-| 4 | monitoring-stack | infra | ![qualified](https://img.shields.io/badge/QUALIFIED-brightgreen) | ![B](https://img.shields.io/badge/B-blue) | 2+3 | Weak | 9.2s | 429ms | 87 | — |
-| 5 | redis-cache | infra | ![qualified](https://img.shields.io/badge/QUALIFIED-brightgreen) | ![B](https://img.shields.io/badge/B-blue) | 2+3 | Weak | 9.1s | 382ms | 87 | — |
+| 4 | monitoring-stack | infra | ![blocked](https://img.shields.io/badge/BLOCKED-red) | ![B](https://img.shields.io/badge/B-blue) | 2+3 | Weak | — | — | 87 | GH-41: No docker daemon in the qualify target (type: docker) |
+| 5 | redis-cache | infra | ![blocked](https://img.shields.io/badge/BLOCKED-red) | ![B](https://img.shields.io/badge/B-blue) | 2+3 | Weak | — | — | 87 | GH-41: No docker daemon in the qualify target (type: docker) |
 | 6 | ci-runner | infra | ![qualified](https://img.shields.io/badge/QUALIFIED-brightgreen) | ![B](https://img.shields.io/badge/B-blue) | 3 | Strong | 8.1s | 363ms | 88 | — |
 | 7 | rocm-gpu | gpu | ![blocked](https://img.shields.io/badge/BLOCKED-red) | ![C](https://img.shields.io/badge/C-yellow) | 3 | Strong | — | — | 36 | FJ-1126: ROCm userspace not installed |
 | 8 | nvidia-gpu | gpu | ![blocked](https://img.shields.io/badge/BLOCKED-red) | ![C](https://img.shields.io/badge/C-yellow) | 3 | Strong | — | — | 37 | FJ-1127: No NVIDIA hardware |
