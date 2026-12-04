@@ -182,10 +182,11 @@ fn argv_until_stop(words: &[&str]) -> Vec<String> {
 }
 
 /// `(resource, argv after "forjar")` for every forjar call anywhere in a task
-/// command, chains, fallbacks and `$(...)` included. A fallback after `||`
-/// hides a call forjar rejects: the recipe still converges, but only on the
-/// simulated branch (recipe 98: `forjar recipe sign`, `forjar registry
-/// publish`). The existing parse test skips chains.
+/// `command` or `completion_check`, chains, fallbacks and `$(...)` anywhere in
+/// a segment included. A fallback after `||` hides a call forjar rejects: the
+/// recipe still converges, but only on the simulated branch (recipe 98:
+/// `forjar recipe sign`, `forjar registry publish`). The existing parse test
+/// skips chains.
 fn forjar_calls(doc: &Value) -> Vec<(String, Vec<String>)> {
     let Some(res) = doc.get("resources").and_then(Value::as_mapping) else {
         return Vec::new();
@@ -193,17 +194,16 @@ fn forjar_calls(doc: &Value) -> Vec<(String, Vec<String>)> {
     let params = doc.get("params").cloned().unwrap_or(Value::Null);
     let mut out = Vec::new();
     for (k, r) in res {
-        if r.get("type").and_then(Value::as_str) != Some("task") {
-            continue;
-        }
-        let (Some(name), Some(cmd)) = (k.as_str(), r.get("command").and_then(Value::as_str)) else {
+        let (Some(name), Some("task")) = (k.as_str(), r.get("type").and_then(Value::as_str)) else {
             continue;
         };
-        let cmd = substitute(&cmd.replace("\\\n", " "), &params);
-        for seg in cmd.split(['\n', '|', ';', '&']) {
-            if let Some(argv) = forjar_argv(seg) {
-                out.push((name.to_string(), argv));
-            }
+        for field in ["command", "completion_check"] {
+            let Some(cmd) = r.get(field).and_then(Value::as_str) else {
+                continue;
+            };
+            let cmd = substitute(&cmd.replace("\\\n", " ").replace("$(", "\n"), &params);
+            let calls = cmd.split(['\n', '|', ';', '&']).filter_map(forjar_argv);
+            out.extend(calls.map(|argv| (name.to_string(), argv)));
         }
     }
     out
@@ -212,7 +212,7 @@ fn forjar_calls(doc: &Value) -> Vec<(String, Vec<String>)> {
 #[test]
 fn forjar_call_extraction_sees_chains_and_wrappers() -> Result<(), String> {
     let doc: Value = serde_yaml_ng::from_str(
-        "params:\n  d: /r\nresources:\n  a:\n    type: task\n    command: |\n      forjar recipe sign -f {{params.d}}/x 2>/dev/null || \\\n        b3sum x > y\n      echo forjar done && forjar digest --verify x\n      V=$(forjar lock bogus -f x)\n      W=$( forjar status -f x)\n      sudo env A=1 forjar show -f x\n      { forjar graph -f x; }\n      timeout 5 forjar drift -f x\n      timeout -s KILL -k 2 5 forjar plan -f x\n      if forjar validate -f x; then echo ok; fi\n  b:\n    type: file\n    command: \"forjar nope\"\n",
+        "params:\n  d: /r\nresources:\n  a:\n    type: task\n    command: |\n      forjar recipe sign -f {{params.d}}/x 2>/dev/null || \\\n        b3sum x > y\n      echo forjar done && forjar digest --verify x\n      V=$(forjar lock bogus -f x)\n      W=$( forjar status -f x)\n      sudo env A=1 forjar show -f x\n      { forjar graph -f x; }\n      echo got $(forjar tree -f x)\n      timeout 5 forjar drift -f x\n      timeout -s KILL -k 2 5 forjar plan -f x\n      if forjar validate -f x; then echo ok; fi\n    completion_check: \"forjar digest --verify y\"\n  b:\n    type: file\n    command: \"forjar nope\"\n",
     )
     .map_err(|e| e.to_string())?;
     let got = forjar_calls(&doc);
@@ -223,9 +223,11 @@ fn forjar_call_extraction_sees_chains_and_wrappers() -> Result<(), String> {
         vec!["status", "-f", "x"],
         vec!["show", "-f", "x"],
         vec!["graph", "-f", "x"],
+        vec!["tree", "-f", "x"],
         vec!["drift", "-f", "x"],
         vec!["plan", "-f", "x"],
         vec!["validate", "-f", "x"],
+        vec!["digest", "--verify", "y"],
     ]
     .into_iter()
     .map(|v| ("a".to_string(), v.into_iter().map(String::from).collect()))
