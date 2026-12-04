@@ -122,12 +122,11 @@ resources:
     type: task
     machine: builder
     command: |
-      echo "Pushing {{params.image_name}}:{{params.image_version}} to {{params.registry_url}}"
-      forjar image push \
-        -f /opt/oci-build/image-build-plan.yaml \
-        --registry {{params.registry_url}} \
-        --tag {{params.image_version}} 2>/dev/null || \
-        echo "Registry push simulated (registry not available in test)"
+      # forjar has no `image push` (`forjar image` builds autoinstall ISOs).
+      # The real push is `forjar build --resource oci-image --push`, which
+      # needs a reachable registry; the qualify container has none, so this
+      # task records the push it would make instead of faking one.
+      echo "push not run: {{params.image_name}}:{{params.image_version}} -> {{params.registry_url}} (forjar build --resource oci-image --push)"
     working_dir: /opt/oci-build
     completion_check: "test -f /opt/oci-build/image-build-plan.yaml"
     depends_on: [oci-image]
