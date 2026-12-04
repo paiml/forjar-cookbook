@@ -280,3 +280,96 @@ fn every_recipe_forjar_call_parses_chains_included() -> Result<(), String> {
         Err(format!("{} forjar calls do not parse: {bad:#?}", bad.len()))
     }
 }
+
+/// The key files a task's forjar calls read: the `P` of `--key file:P`.
+/// forjar 1.34 refuses a missing or empty key file, so each one must be
+/// written by a resource the task depends on.
+fn key_files(argv: &[String]) -> Vec<String> {
+    argv.windows(2)
+        .filter(|w| w[0] == "--key")
+        .filter_map(|w| w[1].strip_prefix("file:").map(str::to_string))
+        .collect()
+}
+
+/// Every resource the named one depends on, directly or not.
+fn dep_closure<'a>(res: &'a serde_yaml_ng::Mapping, name: &str) -> Vec<&'a Value> {
+    let mut seen: Vec<String> = Vec::new();
+    let mut todo = vec![name.to_string()];
+    while let Some(n) = todo.pop() {
+        let deps = res.get(n.as_str()).and_then(|r| r.get("depends_on"));
+        for d in deps.and_then(Value::as_sequence).into_iter().flatten() {
+            if let Some(d) = d.as_str().filter(|d| !seen.iter().any(|s| s == d)) {
+                seen.push(d.to_string());
+                todo.push(d.to_string());
+            }
+        }
+    }
+    seen.iter().filter_map(|s| res.get(s.as_str())).collect()
+}
+
+/// Whether a resource writes `path` (params substituted): its `path`, or one
+/// of its `output_artifacts`.
+fn writes(r: &Value, path: &str, params: &Value) -> bool {
+    let is = |v: &Value| v.as_str().map(|s| substitute(s, params)).as_deref() == Some(path);
+    let outs = r.get("output_artifacts").and_then(Value::as_sequence);
+    r.get("path").is_some_and(is) || outs.into_iter().flatten().any(is)
+}
+
+/// Missing key files in one recipe, as `resource: path`.
+fn unwritten_key_files(doc: &Value) -> Vec<String> {
+    let Some(res) = doc.get("resources").and_then(Value::as_mapping) else {
+        return Vec::new();
+    };
+    let params = doc.get("params").cloned().unwrap_or(Value::Null);
+    let mut bad = Vec::new();
+    for (name, argv) in forjar_calls(doc) {
+        let deps = dep_closure(res, &name);
+        for key in key_files(&argv) {
+            let key = substitute(&key, &params);
+            if !deps.iter().any(|r| writes(r, &key, &params)) {
+                bad.push(format!("{name}: {key}"));
+            }
+        }
+    }
+    bad
+}
+
+#[test]
+fn key_file_check_needs_a_writer_upstream() -> Result<(), String> {
+    let doc: Value = serde_yaml_ng::from_str(
+        "resources:\n  k:\n    type: task\n    command: make-key\n    output_artifacts: [/k]\n  \
+         a:\n    type: task\n    command: forjar lock-sign --key file:/k\n    depends_on: [k]\n  \
+         b:\n    type: task\n    command: forjar lock-sign --key file:/k\n  \
+         c:\n    type: task\n    command: forjar lock-verify-sig --key env:K\n",
+    )
+    .map_err(|e| e.to_string())?;
+    let got = unwritten_key_files(&doc);
+    (got == ["b: /k"])
+        .then_some(())
+        .ok_or(format!("got {got:?}"))
+}
+
+#[test]
+fn every_recipe_key_file_is_written_upstream() -> Result<(), String> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../recipes");
+    let mut bad = Vec::new();
+    for e in fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))? {
+        let p = e.map_err(|e| e.to_string())?.path();
+        if p.extension().and_then(|x| x.to_str()) != Some("yaml") {
+            continue;
+        }
+        let text = fs::read_to_string(&p).map_err(|e| e.to_string())?;
+        let doc: Value =
+            serde_yaml_ng::from_str(&text).map_err(|e| format!("{}: {e}", p.display()))?;
+        let file = p.file_name().unwrap_or_default().to_string_lossy();
+        bad.extend(
+            unwritten_key_files(&doc)
+                .into_iter()
+                .map(|b| format!("{file}: {b}")),
+        );
+    }
+    bad.is_empty().then_some(()).ok_or(format!(
+        "key files no upstream resource writes:\n{}",
+        bad.join("\n")
+    ))
+}
