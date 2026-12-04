@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const IMAGE_LINE: &str = "image: forjar-test-target";
-const BUILD: &str = "docker build -q -t forjar-test-target -f docker/Dockerfile.test-target docker";
+const BUILD: &str = "docker build -t forjar-test-target -f docker/Dockerfile.test-target docker";
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -370,8 +370,8 @@ fn install_script_refuses_any_unverified_download() {
             working: vec!["forjar".into(), "b3sum".into()],
             files: 2,
             fetches: vec![
-                "-fsSL -o forjar.tgz https://github.com/paiml/forjar/releases/download/v1.0.0/forjar-1.0.0-x86_64-unknown-linux-musl.tar.gz".into(),
-                "-fsSL -o b3sum https://github.com/BLAKE3-team/BLAKE3/releases/download/1.0.0/b3sum_linux_x64_bin".into(),
+                "-fsSL --retry 5 --retry-connrefused -o forjar.tgz https://github.com/paiml/forjar/releases/download/v1.0.0/forjar-1.0.0-x86_64-unknown-linux-musl.tar.gz".into(),
+                "-fsSL --retry 5 --retry-connrefused -o b3sum https://github.com/BLAKE3-team/BLAKE3/releases/download/1.0.0/b3sum_linux_x64_bin".into(),
             ],
             stdout: vec!["forjar.tgz: OK".into(), "b3sum: OK".into(), "forjar 1.0.0".into(), "b3sum 1.0.0".into()],
         },
@@ -403,4 +403,37 @@ fn install_script_refuses_any_unverified_download() {
         }
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A fetch in the image build retries before it fails: run 47364199662 lost a
+/// whole qualify run to one apt exit 100 that a re-run did not repeat.
+#[test]
+fn image_build_fetches_retry() {
+    let docker = root().join("docker");
+    let ins = instructions(&read(&docker.join("Dockerfile.test-target")));
+    let first_apt = ins.iter().position(|l| l.contains("apt-get"));
+    let retries = ins.iter().position(|l| l.contains("Acquire::Retries"));
+    if let Some(a) = first_apt {
+        assert!(
+            retries.is_some_and(|r| r < a),
+            "Acquire::Retries must be set before the first apt-get in Dockerfile.test-target"
+        );
+    }
+    let script = read(&docker.join("install-tools.sh"));
+    for (name, text) in [
+        ("Dockerfile.test-target", ins.join("\n")),
+        ("install-tools.sh", script),
+    ] {
+        for line in text.lines().filter(|l| l.contains("curl ")) {
+            for call in line
+                .split("&&")
+                .filter(|c| c.trim_start().starts_with("curl "))
+            {
+                assert!(
+                    call.contains("--retry"),
+                    "{name}: curl without --retry: {call}"
+                );
+            }
+        }
+    }
 }

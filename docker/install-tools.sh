@@ -22,7 +22,7 @@ cd "${work}"
 
 # fetch URL FILE SHA256: download, then fail unless FILE has that sha256.
 fetch() {
-    curl -fsSL -o "$2" "$1"
+    curl -fsSL --retry 5 --retry-connrefused -o "$2" "$1"
     printf '%s  %s\n' "$3" "$2" | sha256sum -c -
 }
 
