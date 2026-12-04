@@ -103,18 +103,18 @@ fn main() -> ExitCode {
 /// Collect and print system metrics from /proc (Linux) or basic fallbacks.
 fn collect_system_metrics() {
     // CPU from /proc/stat
-    if let Ok(content) = std::fs::read_to_string("/proc/stat") {
-        if let Some(pct) = parse_cpu_percent(&content) {
-            eprintln!("  cpu_percent:         {pct:.1}%");
-        }
+    if let Ok(content) = std::fs::read_to_string("/proc/stat")
+        && let Some(pct) = parse_cpu_percent(&content)
+    {
+        eprintln!("  cpu_percent:         {pct:.1}%");
     }
 
     // Memory from /proc/meminfo
-    if let Ok(content) = std::fs::read_to_string("/proc/meminfo") {
-        if let Some((used_pct, avail_mb)) = parse_memory_info(&content) {
-            eprintln!("  memory_percent:      {used_pct:.1}%");
-            eprintln!("  memory_available_mb: {avail_mb:.0}");
-        }
+    if let Ok(content) = std::fs::read_to_string("/proc/meminfo")
+        && let Some((used_pct, avail_mb)) = parse_memory_info(&content)
+    {
+        eprintln!("  memory_percent:      {used_pct:.1}%");
+        eprintln!("  memory_available_mb: {avail_mb:.0}");
     }
 
     // Load average from /proc/loadavg
@@ -129,12 +129,12 @@ fn collect_system_metrics() {
     }
 
     // Disk usage via df
-    if let Ok(output) = Command::new("df").args(["-P", "/"]).output() {
-        if output.status.success() {
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            if let Some(pct) = parse_disk_percent(&stdout) {
-                eprintln!("  disk_percent:        {pct:.0}%");
-            }
+    if let Ok(output) = Command::new("df").args(["-P", "/"]).output()
+        && output.status.success()
+    {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        if let Some(pct) = parse_disk_percent(&stdout) {
+            eprintln!("  disk_percent:        {pct:.0}%");
         }
     }
 }
