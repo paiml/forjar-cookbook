@@ -4,6 +4,8 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Instant;
 
+mod events;
+
 /// Outcome of a single forjar command execution.
 #[derive(Debug, Clone)]
 pub struct RunOutcome {
@@ -107,7 +109,8 @@ impl RecipeRunner {
     /// Run apply on a recipe config.
     #[must_use]
     pub fn apply(&self, config: &Path, state_dir: &Path) -> RunOutcome {
-        self.run_forjar(&[
+        let before = events::mark(state_dir);
+        let mut outcome = self.run_forjar(&[
             "apply",
             "-f",
             &config.display().to_string(),
@@ -117,7 +120,12 @@ impl RecipeRunner {
             // Each failed resource's JIDOKA reason and output; without it the
             // report shows only "N failed".
             "-v",
-        ])
+        ]);
+        // -v prints reasons only under `failure: stop_on_first`; add the ones
+        // forjar recorded in events.jsonl but did not print.
+        let recorded = events::unprinted_failures(state_dir, &before, &outcome.output);
+        outcome.output.insert_str(0, &recorded);
+        outcome
     }
 
     /// Full qualification cycle: validate → plan → apply → idempotency check.
