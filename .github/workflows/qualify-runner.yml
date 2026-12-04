@@ -8,6 +8,13 @@ on:
   push:
     paths: ['recipes/**', 'configs/**', 'docker/**']
 
+# One run per ref (and per dispatched recipe): a newer push cancels the older
+# run, which can no longer report anything new. Without this, every push
+# held another clean-room runner for a full run.
+concurrency:
+  group: qualify-${{ github.ref }}-${{ inputs.recipe || 'all' }}
+  cancel-in-progress: true
+
 jobs:
   qualify:
     # PIN THE POOL. A bare `runs-on: self-hosted` matches ANY self-hosted runner
@@ -28,6 +35,9 @@ jobs:
     # has no docker-ce-cli and apt exits 100 (runs 47366772849, 47364199662).
     # X64 is the label GitHub sets from the runner architecture.
     runs-on: [self-hosted, clean-room, X64]
+    # Completed runs took 5-25 min (15 runs, 2026-12-04). Without a limit a
+    # hung recipe holds the runner for the 360-minute default.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
