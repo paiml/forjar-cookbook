@@ -437,3 +437,25 @@ fn image_build_fetches_retry() {
         }
     }
 }
+
+/// The image is `x86_64` only (`[arch=amd64]` docker apt source, `x86_64` musl
+/// forjar, x64 b3sum), so the job must ask for an X64 runner by label. Runs
+/// 47366772849 and 47364199662 landed on `aarch64` gx10 runners that carry
+/// `clean-room`, and apt exited 100 at the docker-ce-cli layer.
+#[test]
+fn qualify_job_runs_on_x64_only() {
+    let wf: serde_yaml_ng::Value =
+        serde_yaml_ng::from_str(&read(&root().join(".github/workflows/qualify-runner.yml")))
+            .expect("workflow yaml");
+    let labels: Vec<&str> = wf["jobs"]["qualify"]["runs-on"]
+        .as_sequence()
+        .expect("runs-on is a label list")
+        .iter()
+        .filter_map(serde_yaml_ng::Value::as_str)
+        .collect();
+    assert!(labels.contains(&"X64"), "runs-on lacks X64: {labels:?}");
+    assert!(
+        !labels.contains(&"ARM64"),
+        "runs-on names ARM64: {labels:?}"
+    );
+}

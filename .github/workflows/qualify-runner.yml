@@ -22,7 +22,12 @@ jobs:
     #   gx10-opt-in: scope=org, 505 workflow(s) scanned, 26 finding(s)
     #   forjar-cookbook/.github/workflows/qualify-runner.yml:13: runs-on: self-hosted
     #       reaches gx10 without naming `gpu`
-    runs-on: [self-hosted, clean-room]
+    #
+    # gx10 runners also carry `clean-room` (gx10-build, gx10-pool2), and the
+    # test image is x86_64 only: on aarch64 the [arch=amd64] docker apt source
+    # has no docker-ce-cli and apt exits 100 (runs 47366772849, 47364199662).
+    # X64 is the label GitHub sets from the runner architecture.
+    runs-on: [self-hosted, clean-room, X64]
     steps:
       - uses: actions/checkout@v4
 
