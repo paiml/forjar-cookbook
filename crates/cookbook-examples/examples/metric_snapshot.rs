@@ -118,14 +118,13 @@ fn collect_system_metrics() {
     }
 
     // Load average from /proc/loadavg
-    if let Ok(content) = std::fs::read_to_string("/proc/loadavg") {
-        if let Some(load) = content
+    if let Ok(content) = std::fs::read_to_string("/proc/loadavg")
+        && let Some(load) = content
             .split_whitespace()
             .next()
             .and_then(|v| v.parse::<f64>().ok())
-        {
-            eprintln!("  load_1m:             {load:.2}");
-        }
+    {
+        eprintln!("  load_1m:             {load:.2}");
     }
 
     // Disk usage via df

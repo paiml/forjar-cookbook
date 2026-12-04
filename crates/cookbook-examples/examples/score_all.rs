@@ -156,9 +156,6 @@ fn runtime_from_csv(recipe: &RecipeQualification) -> Option<RuntimeData> {
     })
 }
 
-/// Parse budget from YAML header comment like `# Budget: first_apply < 60s`.
-/// Returns budget in milliseconds, or 0 if not found.
-
 /// Find a recipe file by number prefix in the recipes directory.
 fn find_recipe_file(dir: &Path, prefix: &str) -> Option<PathBuf> {
     let Ok(entries) = std::fs::read_dir(dir) else {
