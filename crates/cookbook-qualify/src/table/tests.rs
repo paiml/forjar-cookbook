@@ -379,21 +379,21 @@ fn update_readme_reversed_markers() {
 /// with a `type: docker` resource fails first apply there (forjar-cookbook#41: 04, 05). Such a
 /// recipe may not stand `qualified` in the ledger until a docker-daemon runner qualifies it.
 #[test]
-fn docker_resource_recipes_are_not_qualified_without_a_daemon() {
+fn docker_resource_recipes_are_not_qualified_without_a_daemon() -> Result<(), String> {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let csv =
-        std::fs::read_to_string(root.join("docs/certifications/recipes.csv")).expect("ledger");
-    let rows = parse_csv(&csv).expect("parse ledger");
+    let csv = std::fs::read_to_string(root.join("docs/certifications/recipes.csv"))
+        .map_err(|e| format!("ledger: {e}"))?;
+    let rows = parse_csv(&csv)?;
     let mut docker = 0;
-    for e in std::fs::read_dir(root.join("recipes")).expect("recipes dir") {
-        let p = e.expect("entry").path();
+    for e in std::fs::read_dir(root.join("recipes")).map_err(|e| format!("recipes dir: {e}"))? {
+        let p = e.map_err(|e| format!("entry: {e}"))?.path();
         if p.extension().and_then(|s| s.to_str()) != Some("yaml") {
             continue;
         }
         let Some(stem) = p.file_stem().and_then(|s| s.to_str()) else {
             continue;
         };
-        let text = std::fs::read_to_string(&p).expect("recipe");
+        let text = std::fs::read_to_string(&p).map_err(|e| format!("{stem}: {e}"))?;
         if !text.lines().any(|l| l.trim() == "type: docker") {
             continue;
         }
@@ -402,11 +402,11 @@ fn docker_resource_recipes_are_not_qualified_without_a_daemon() {
             .split('-')
             .next()
             .and_then(|n| n.parse().ok())
-            .expect("recipe number");
+            .ok_or_else(|| format!("{stem}: no recipe number"))?;
         let row = rows
             .iter()
             .find(|r| r.recipe_num == num)
-            .expect("ledger row");
+            .ok_or_else(|| format!("{stem}: no ledger row"))?;
         assert_ne!(
             row.status,
             crate::qualify::RecipeStatus::Qualified,
@@ -417,4 +417,5 @@ fn docker_resource_recipes_are_not_qualified_without_a_daemon() {
         docker > 0,
         "no `type: docker` recipe found: the scan is vacuous"
     );
+    Ok(())
 }
