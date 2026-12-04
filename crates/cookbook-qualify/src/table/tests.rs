@@ -372,3 +372,49 @@ fn update_readme_reversed_markers() {
     let Err(err) = result else { return };
     assert!(err.contains("end marker appears before start marker"));
 }
+
+// ── ledger invariant: a recipe the qualify target cannot run is not `qualified` ──
+
+/// The qualify target (`forjar-test-target`) has the docker CLI but no daemon, so any recipe
+/// with a `type: docker` resource fails first apply there (forjar-cookbook#41: 04, 05). Such a
+/// recipe may not stand `qualified` in the ledger until a docker-daemon runner qualifies it.
+#[test]
+fn docker_resource_recipes_are_not_qualified_without_a_daemon() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let csv =
+        std::fs::read_to_string(root.join("docs/certifications/recipes.csv")).expect("ledger");
+    let rows = parse_csv(&csv).expect("parse ledger");
+    let mut docker = 0;
+    for e in std::fs::read_dir(root.join("recipes")).expect("recipes dir") {
+        let p = e.expect("entry").path();
+        if p.extension().and_then(|s| s.to_str()) != Some("yaml") {
+            continue;
+        }
+        let Some(stem) = p.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let text = std::fs::read_to_string(&p).expect("recipe");
+        if !text.lines().any(|l| l.trim() == "type: docker") {
+            continue;
+        }
+        docker += 1;
+        let num: u32 = stem
+            .split('-')
+            .next()
+            .and_then(|n| n.parse().ok())
+            .expect("recipe number");
+        let row = rows
+            .iter()
+            .find(|r| r.recipe_num == num)
+            .expect("ledger row");
+        assert_ne!(
+            row.status,
+            crate::qualify::RecipeStatus::Qualified,
+            "{stem}: has a `type: docker` resource but the qualify target has no docker daemon"
+        );
+    }
+    assert!(
+        docker > 0,
+        "no `type: docker` recipe found: the scan is vacuous"
+    );
+}
