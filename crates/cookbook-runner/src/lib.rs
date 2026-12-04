@@ -10,7 +10,8 @@ mod runner;
 mod test_support;
 
 pub use commands::{
-    grade_passes_threshold, run_qualify, run_validate, score_after_qualify, score_recipe_file,
+    grade_passes_threshold, run_qualify, run_ssh_only, run_validate, score_after_qualify,
+    score_recipe_file,
 };
 pub use report::{
     QualifyVerdict, format_qualify_report, format_score_report, format_validate_report,

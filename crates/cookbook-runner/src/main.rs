@@ -4,7 +4,9 @@ use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 use std::process;
 
-use cookbook_runner::{grade_passes_threshold, run_qualify, run_validate, score_recipe_file};
+use cookbook_runner::{
+    grade_passes_threshold, run_qualify, run_ssh_only, run_validate, score_recipe_file,
+};
 
 /// Forjar cookbook recipe qualification runner.
 #[derive(Parser)]
@@ -51,6 +53,13 @@ enum Commands {
         #[arg(long, default_value_t = 0)]
         budget_ms: u64,
     },
+    /// Exit 0 when every machine in the recipe is a remote SSH host the
+    /// qualify container cannot reach (qualify-all.sh then only validates it).
+    SshOnly {
+        /// Path to recipe YAML file.
+        #[arg(short, long)]
+        file: PathBuf,
+    },
 }
 
 fn run() -> Result<(), String> {
@@ -65,6 +74,7 @@ fn run() -> Result<(), String> {
             let report = run_qualify(&cli.forjar, &file, &state_dir)?;
             eprintln!("{report}");
         }
+        Commands::SshOnly { file } => println!("{}", run_ssh_only(&file)?),
         Commands::Score {
             file,
             status,
