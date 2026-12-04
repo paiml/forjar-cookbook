@@ -144,9 +144,12 @@ resources:
     content: |
       #!/bin/bash
       set -euo pipefail
-      ST=$(su - "{{params.host_user}}" -c "podman inspect --format '{{`{{.State.Status}}`}}' {{params.container_name}}" 2>/dev/null || echo "missing")
+      # forjar reads every double brace in this file as its own template, so podman's
+      # Go-template opening braces are built here, at run time
+      LB='{'
+      ST=$(su - "{{params.host_user}}" -c "podman inspect --format '${LB}${LB}.State.Status}}' {{params.container_name}}" 2>/dev/null || echo "missing")
       echo "podman_status{name=\"{{params.container_name}}\"} $ST"
-      [ "$ST" != "running" ] && exit 1
+      [ "$ST" = "running" ]
     depends_on: [container-unit]
     tags: [container, monitoring]
     resource_group: monitoring
