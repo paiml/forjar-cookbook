@@ -126,7 +126,7 @@ EOF
 if bash "$ROOT_DIR/scripts/coverage-check.sh" --input "$WORK/cov-branch-spoof.txt" >"$WORK/t6.log" 2>&1; then
     fail "cov-lines-column" "exited 0 when Lines Cover=94.90% (< 95%) because Branches Cover=99.00%"
 else
-    if grep -q "94.90%" "$WORK/t6.log"; then
+    if grep -q "FAIL: coverage 94.90% < 95%" "$WORK/t6.log"; then
         pass "cov-lines-column" "rejected Lines Cover=94.90% despite Branches Cover=99.00%"
     else
         fail "cov-lines-column" "failed without reporting Lines Cover 94.90%"
