@@ -163,7 +163,7 @@ fi
 mkdir -p "$WORK/vac-shim" "$WORK/vac/recipes"
 printf '#!/bin/bash\nexit 0\n' > "$WORK/vac-shim/cargo"
 chmod +x "$WORK/vac-shim/cargo"
-printf 'name: demo\n' > "$WORK/vac/recipes/01-demo.yaml"
+printf 'name: demo\n' > "$WORK/vac/recipes/9999-selftest-vacuous.yaml"
 if PATH="$WORK/vac-shim:$PATH" bash "$ROOT_DIR/scripts/qualify-all.sh" --recipes-dir "$WORK/vac/recipes" >"$WORK/t8c.log" 2>&1; then
     fail "qualify-pass-zero" "exited 0 when every recipe was skipped (vacuous pass)"
 else
