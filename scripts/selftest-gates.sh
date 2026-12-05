@@ -157,6 +157,23 @@ else
     fi
 fi
 
+# 8c. qualify-all.sh must refuse a run where every recipe is skipped (PASS==0).
+# A shim cargo that always succeeds makes each recipe SSH-only and validated,
+# so the run qualifies nothing and must exit non-zero with the vacuity refusal.
+mkdir -p "$WORK/vac-shim" "$WORK/vac/recipes"
+printf '#!/bin/bash\nexit 0\n' > "$WORK/vac-shim/cargo"
+chmod +x "$WORK/vac-shim/cargo"
+printf 'name: demo\n' > "$WORK/vac/recipes/01-demo.yaml"
+if PATH="$WORK/vac-shim:$PATH" bash "$ROOT_DIR/scripts/qualify-all.sh" --recipes-dir "$WORK/vac/recipes" >"$WORK/t8c.log" 2>&1; then
+    fail "qualify-pass-zero" "exited 0 when every recipe was skipped (vacuous pass)"
+else
+    if grep -q "refusing vacuous pass" "$WORK/t8c.log"; then
+        pass "qualify-pass-zero" "refused a run that qualified zero recipes"
+    else
+        fail "qualify-pass-zero" "failed without the vacuous-pass refusal message"
+    fi
+fi
+
 # 8b. qualify-all.sh must refuse a '..' path in --recipes-dir (path-traversal guard)
 mkdir -p "$WORK/traverse/recipes"
 printf 'name: demo\n' > "$WORK/traverse/recipes/01-demo.yaml"
@@ -175,4 +192,4 @@ if [ "$fails" -ne 0 ]; then
     echo "FAIL: $fails gate self-test assertion(s) failed." >&2
     exit 1
 fi
-echo "PASS: all 10 forjar-cookbook gate self-test assertions passed."
+echo "PASS: all 11 forjar-cookbook gate self-test assertions passed."
