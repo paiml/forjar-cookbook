@@ -157,9 +157,22 @@ else
     fi
 fi
 
+# 8b. qualify-all.sh must refuse a '..' path in --recipes-dir (path-traversal guard)
+mkdir -p "$WORK/traverse/recipes"
+printf 'name: demo\n' > "$WORK/traverse/recipes/01-demo.yaml"
+if bash "$ROOT_DIR/scripts/qualify-all.sh" --recipes-dir "$WORK/traverse/recipes/../recipes" >"$WORK/t8b.log" 2>&1; then
+    fail "qualify-dotdot-guard" "exited 0 on --recipes-dir containing '..'"
+else
+    if grep -q "'..' not allowed" "$WORK/t8b.log"; then
+        pass "qualify-dotdot-guard" "refused --recipes-dir containing '..'"
+    else
+        fail "qualify-dotdot-guard" "failed without the '..' refusal message"
+    fi
+fi
+
 echo ""
 if [ "$fails" -ne 0 ]; then
     echo "FAIL: $fails gate self-test assertion(s) failed." >&2
     exit 1
 fi
-echo "PASS: all 9 forjar-cookbook gate self-test assertions passed."
+echo "PASS: all 10 forjar-cookbook gate self-test assertions passed."
