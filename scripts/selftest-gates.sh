@@ -63,6 +63,15 @@ else
     pass "docs-orphan-csv" "rejected orphan CSV row with no matching recipe file"
 fi
 
+# 2b. Quoted orphan CSV row ("99") must fail the same as an unquoted one
+make_docs_fixture "$WORK/docs-orphan-quoted"
+printf '"99",ghost,infra,pending\n' >> "$WORK/docs-orphan-quoted/docs/certifications/recipes.csv"
+if bash "$ROOT_DIR/scripts/check-docs-consistency.sh" --root "$WORK/docs-orphan-quoted" >"$WORK/t2b.log" 2>&1; then
+    fail "docs-orphan-quoted" "exited 0 despite quoted orphan CSV row \"99\" with no recipe file"
+else
+    pass "docs-orphan-quoted" "rejected quoted orphan CSV row with no matching recipe file"
+fi
+
 # 3. Empty README qualification table must fail
 make_docs_fixture "$WORK/docs-empty-readme"
 cat > "$WORK/docs-empty-readme/README.md" <<'EOF'
@@ -153,4 +162,4 @@ if [ "$fails" -ne 0 ]; then
     echo "FAIL: $fails gate self-test assertion(s) failed." >&2
     exit 1
 fi
-echo "PASS: all 8 forjar-cookbook gate self-test assertions passed."
+echo "PASS: all 9 forjar-cookbook gate self-test assertions passed."

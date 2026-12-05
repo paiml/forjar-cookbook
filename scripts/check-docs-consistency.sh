@@ -84,9 +84,9 @@ ORPHAN_CSV="$(awk -F, '
         if (n ~ /^[0-9]+$/) file_num[n + 0] = 1
         next
     }
-    FNR > 1 && $1 ~ /^[0-9]+$/ {
-        k = $1 + 0
-        if (!(k in file_num)) printf " %d", k
+    FNR > 1 {
+        f1 = $1; gsub(/[" \t\r]/, "", f1)
+        if (f1 ~ /^[0-9]+$/ && !((f1 + 0) in file_num)) printf " %d", f1 + 0
     }' - "$CSV" <<< "$(printf '%s\n' "${RECIPE_FILES[@]}")")"
 if [ -n "$ORPHAN_CSV" ]; then
     echo "FAIL: orphan recipes.csv row(s) with no matching recipe file:$ORPHAN_CSV"
