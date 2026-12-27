@@ -17,7 +17,7 @@ includes:
 
 params:
   store_dir: /var/lib/forjar/store
-  nginx_version: 1.18.0-6ubuntu14.24
+  nginx_version: 1.18.0-6ubuntu14.25
 
 machines:
   target:
@@ -76,7 +76,7 @@ resources:
     provider: apt
     packages:
       - curl
-    version: "7.81.0-1ubuntu1.30"
+    version: "7.81.0-1ubuntu1.32"
     store: true
     depends_on: [store-dir]
     tags: [store, package, pinned]
@@ -99,7 +99,7 @@ resources:
           hash: "blake3:auto-computed"
         curl:
           provider: apt
-          version: "7.81.0-1ubuntu1.30"
+          version: "7.81.0-1ubuntu1.32"
           hash: "blake3:auto-computed"
     depends_on: [nginx, curl-pinned]
     tags: [store, lock]
@@ -120,7 +120,7 @@ resources:
           version: "{{params.nginx_version}}"
           purity: pinned
         - name: curl
-          version: "7.81.0-1ubuntu1.30"
+          version: "7.81.0-1ubuntu1.32"
           purity: pinned
       reproducibility:
         level: pinned
